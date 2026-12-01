@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { usePosStore } from "@/lib/pos-store";
 import type { AttachedCard, BillingDetails } from "@/lib/console-data";
-import { PLANS, PLAN_IDS, getPlanById, type PlanId } from "@/lib/plans";
+import { PLANS, PLAN_IDS, getPlanById, normalizePlanId, type PlanId } from "@/lib/plans";
 import { PlanComparisonTable } from "@/components/pricing/PlanComparisonTable";
 import { Card, TH, TD, ROW } from "../ui";
 
@@ -83,7 +83,62 @@ function PlanSummary() {
   );
 }
 
-export function BillingView({ initialTab = "overview" }: { initialTab?: BillingTab }) {
+/** Banner shown when PayMongo redirects back to Billing with ?checkout=… */
+function CheckoutReturnBanner({ checkout, plan }: { checkout?: string; plan?: string }) {
+  const { state, actions } = usePosStore();
+  const [dismissed, setDismissed] = useState(false);
+  const appliedRef = useRef(false);
+
+  const planId = checkout === "success" && plan ? normalizePlanId(plan) : null;
+
+  // Returning from a paid PayMongo checkout: refresh local billing state so the
+  // active plan shows immediately (the webhook is the source of truth in Postgres).
+  useEffect(() => {
+    if (!planId || appliedRef.current) return;
+    appliedRef.current = true;
+    if (state.plan !== planId || state.subscriptionStatus !== "Paid") {
+      actions.setPlan(planId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planId]);
+
+  if (dismissed || (checkout !== "success" && checkout !== "cancelled")) return null;
+
+  const success = checkout === "success";
+  return (
+    <div
+      className={`mt-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-semibold ${
+        success
+          ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300"
+          : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300"
+      }`}
+    >
+      <span>
+        {success
+          ? `Payment received — your TanAwa ${getPlanById(planId ?? state.plan).name} plan is now active.`
+          : "Checkout cancelled — no payment was taken. Your current plan is unchanged."}
+      </span>
+      <button
+        type="button"
+        aria-label="Dismiss"
+        onClick={() => setDismissed(true)}
+        className="cursor-pointer rounded p-1 hover:bg-black/5 dark:hover:bg-white/10"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+}
+
+export function BillingView({
+  initialTab = "overview",
+  checkout,
+  checkoutPlan,
+}: {
+  initialTab?: BillingTab;
+  checkout?: string;
+  checkoutPlan?: string;
+}) {
   const { state } = usePosStore();
   const [tab, setTab] = useState<BillingTab>(initialTab);
   const [detailsOpen, setDetailsOpen] = useState(true);
@@ -115,6 +170,8 @@ export function BillingView({ initialTab = "overview" }: { initialTab?: BillingT
           );
         })}
       </nav>
+
+      <CheckoutReturnBanner checkout={checkout} plan={checkoutPlan} />
 
       {tab === "overview" && (
         <div className="mt-4 grid gap-4 lg:grid-cols-2">

@@ -44,6 +44,12 @@ export async function POST(request: Request) {
   }
 
   try {
+    // Subscription checkouts return to Billing; in-store POS payments return to /pos.
+    const base = new URL(request.url).origin;
+    const successUrl = plan
+      ? `${base}/manage/settings/billing?checkout=success&plan=${plan.id}`
+      : `${base}/pos`;
+    const cancelUrl = plan ? `${base}/manage/settings/billing?checkout=cancelled` : `${base}/pos`;
     const intent = await createPaymongoCheckout({
       amount,
       method,
@@ -53,8 +59,8 @@ export async function POST(request: Request) {
         tenant_id: tenant.tenantId,
         ...(plan ? { planId: plan.id } : {}),
       },
-      successUrl: new URL("/pos", request.url).toString(),
-      cancelUrl: new URL("/pos", request.url).toString(),
+      successUrl,
+      cancelUrl,
     });
     return NextResponse.json({ ...intent, centavos: toCentavos(amount) });
   } catch (error) {
