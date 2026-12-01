@@ -11,8 +11,6 @@ import { getDb, hasDatabase, schema } from "@/db";
 import { presetFor, type BusinessType } from "./onboarding-presets";
 import {
   ADMIN_BUSINESS_TYPES,
-  ADMIN_PLANS,
-  ADMIN_PLAN_PRICES,
   businessTypeLabel,
   isExpiringTrial,
   isPaidPlanTenant,
@@ -30,6 +28,7 @@ import {
   type AdminTenantFilters,
   type AdminTenantStatus,
 } from "./admin";
+import { calculateMonthlyRecurringRevenuePhp, normalizePlanId } from "./plans";
 
 export class AdminApiError extends Error {
   status: number;
@@ -44,7 +43,7 @@ export type AdminActor = { userId: string | null; email: string | null };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export const DEFAULT_TRIAL_DAYS = 14;
+export const DEFAULT_TRIAL_DAYS = 15;
 
 function iso(value: Date | string | null | undefined): string | null {
   if (!value) return null;
@@ -190,7 +189,7 @@ function materialize(row: TenantRowInput): AdminTenant {
     id: row.id,
     name: row.name,
     businessType: row.businessType,
-    plan: row.plan,
+    plan: normalizePlanId(row.plan),
     status: row.status,
     trialEndsAt: iso(row.trialEndsAt),
     createdAt: iso(row.createdAt) ?? new Date(0).toISOString(),
@@ -461,12 +460,12 @@ export async function getOverview(): Promise<{
   const now = Date.now();
   const paid = tenants.filter((tenant) => tenant.status === "active" && isPaidPlanTenant(tenant));
   const paidSubscriptions = {
-    starter: paid.filter((tenant) => tenant.plan === "starter").length,
+    mini: paid.filter((tenant) => tenant.plan === "mini").length,
+    business: paid.filter((tenant) => tenant.plan === "business").length,
     pro: paid.filter((tenant) => tenant.plan === "pro").length,
-    enterprise: paid.filter((tenant) => tenant.plan === "enterprise").length,
     total: paid.length,
   };
-  const mrr = paid.reduce((total, tenant) => total + ADMIN_PLAN_PRICES[tenant.plan], 0);
+  const mrr = calculateMonthlyRecurringRevenuePhp(paid.map((tenant) => tenant.plan));
   const activeTrials = tenants.filter(
     (tenant) => tenant.status === "active" && tenant.trialEndsAt && new Date(tenant.trialEndsAt).getTime() > now,
   );
@@ -594,8 +593,8 @@ function validateTenantInput(input: CreateTenantInput) {
   if (!ADMIN_BUSINESS_TYPES.some((entry) => entry.id === businessType)) {
     throw new AdminApiError("Unknown industry preset");
   }
-  const plan = (input.plan ?? "pro") as AdminPlan;
-  if (!ADMIN_PLANS.includes(plan)) throw new AdminApiError("plan must be starter, pro or enterprise");
+  // Legacy `starter` / `enterprise` payloads normalize instead of failing.
+  const plan = normalizePlanId(input.plan ?? "pro");
 
   let trialDays: number | null;
   if (input.trialDays === null) {
@@ -861,10 +860,7 @@ export async function updateTenant(
     patch.businessType = input.businessType;
   }
   if (input.plan !== undefined) {
-    if (!ADMIN_PLANS.includes(input.plan as AdminPlan)) {
-      throw new AdminApiError("plan must be starter, pro or enterprise");
-    }
-    patch.plan = input.plan as AdminPlan;
+    patch.plan = normalizePlanId(input.plan);
   }
   if (input.status !== undefined) {
     if (input.status !== "active" && input.status !== "suspended") {

@@ -5,7 +5,9 @@
  * same shapes the `/api/v1/admin/*` routes return.
  */
 
-export type AdminPlan = "starter" | "pro" | "enterprise";
+import { PLANS, PLAN_IDS, getPlanById, type PlanId } from "./plans";
+
+export type AdminPlan = PlanId;
 export type AdminTenantStatus = "active" | "suspended";
 export type AdminMembershipRole = "tenant_owner" | "employee";
 export type AdminMembershipStatus = "active" | "invited" | "suspended";
@@ -28,12 +30,12 @@ export type AdminBusinessType =
 
 /** Monthly recurring revenue per active paid plan, in Philippine pesos. */
 export const ADMIN_PLAN_PRICES: Record<AdminPlan, number> = {
-  starter: 1490,
-  pro: 3795,
-  enterprise: 7990,
+  mini: PLANS.mini.monthlyPricePhp,
+  business: PLANS.business.monthlyPricePhp,
+  pro: PLANS.pro.monthlyPricePhp,
 };
 
-export const ADMIN_PLANS: AdminPlan[] = ["starter", "pro", "enterprise"];
+export const ADMIN_PLANS: AdminPlan[] = [...PLAN_IDS];
 
 export const ADMIN_BUSINESS_TYPES: { id: AdminBusinessType; label: string }[] = [
   { id: "cafe", label: "Café" },
@@ -50,10 +52,7 @@ export function businessTypeLabel(id: string): string {
 }
 
 export function planLabel(id: string): string {
-  if (id === "starter") return "Starter";
-  if (id === "pro") return "Pro";
-  if (id === "enterprise") return "Enterprise";
-  return id;
+  return getPlanById(id).name;
 }
 
 export function isPaidPlanTenant(tenant: { plan: AdminPlan; trialEndsAt: string | null }): boolean {

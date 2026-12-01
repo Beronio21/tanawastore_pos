@@ -58,6 +58,7 @@ import {
 } from "./console-data";
 import type { OnboardingPreset } from "./onboarding-presets";
 import { tenantStorageKeys } from "./tenant-keys";
+import { getPlanById } from "./plans";
 import { createMutationId, enqueueMutation, flushQueue, readQueue } from "./offline-sync";
 import { fetchBootstrap } from "./bootstrap";
 import { KITCHEN_CHANNEL, nextTicketStatus, normalizeTicket, ticketSource } from "./kitchen";
@@ -1338,10 +1339,11 @@ export function PosStoreProvider({
       },
 
       setPlan: (plan, invoiceNumber) => {
-        const amount = plan === "starter" ? 1490 : plan === "enterprise" ? 7990 : 3795;
+        const amount = getPlanById(plan).monthlyPricePhp;
         update((draft) => {
           draft.plan = plan;
           draft.subscriptionStatus = "Paid";
+          draft.trialEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
           draft.pendingInvoice = null;
           const now = new Date();
           draft.paidInvoices.unshift({

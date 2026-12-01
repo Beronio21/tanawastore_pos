@@ -23,7 +23,7 @@ const EMPTY: AdminOverviewResponse = {
     suspendedStores: 0,
     activeTrials: 0,
     expiringTrials: 0,
-    paidSubscriptions: { starter: 0, pro: 0, enterprise: 0, total: 0 },
+    paidSubscriptions: { mini: 0, business: 0, pro: 0, total: 0 },
     mrr: 0,
     totalReceipts: 0,
     totalUsers: 0,
@@ -115,7 +115,7 @@ export function AdminOverview() {
             <Kpi
               label="Active Paid Subscriptions"
               value={String(kpis.paidSubscriptions.total)}
-              hint={`${kpis.paidSubscriptions.starter} Starter · ${kpis.paidSubscriptions.pro} Pro · ${kpis.paidSubscriptions.enterprise} Enterprise`}
+              hint={`${kpis.paidSubscriptions.mini} Mini · ${kpis.paidSubscriptions.business} Business · ${kpis.paidSubscriptions.pro} Pro`}
               icon={<ShieldCheck className="h-4 w-4" />}
             />
             <Kpi

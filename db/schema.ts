@@ -18,7 +18,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
-export type TenantPlan = "starter" | "pro" | "enterprise";
+export type TenantPlan = "mini" | "business" | "pro";
 export type TenantStatus = "active" | "suspended";
 export type MembershipRole = "tenant_owner" | "employee";
 export type MembershipStatus = "active" | "invited" | "suspended";
@@ -61,10 +61,13 @@ export const tenants = pgTable(
     currency: text("currency").notNull().default("PHP"),
     timezone: text("timezone").notNull().default("(+08:00) — Asia/Manila"),
     onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
-    plan: text("plan").$type<TenantPlan>().notNull().default("pro"),
+    plan: text("plan").$type<TenantPlan>().notNull().default("mini"),
     /** Admin console can suspend a store without deleting its data. */
     status: text("status").$type<TenantStatus>().notNull().default("active"),
     trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+    /** Set by the PayMongo webhook function once a plan invoice is paid. */
+    subscriptionStatus: text("subscription_status").notNull().default("trialing"),
+    currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [uniqueIndex("tenants_clerk_org_idx").on(table.clerkOrgId)],
@@ -368,7 +371,7 @@ export const invoices = pgTable(
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
     number: text("number").notNull(),
-    plan: text("plan").$type<TenantPlan>().notNull().default("starter"),
+    plan: text("plan").$type<TenantPlan>().notNull().default("mini"),
     amount: numeric("amount", { precision: 14, scale: 2 }).notNull().default("0"),
     currency: text("currency").notNull().default("PHP"),
     status: text("status").notNull().default("paid"),

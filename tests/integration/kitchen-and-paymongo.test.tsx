@@ -22,7 +22,7 @@ function KitchenProbe() {
       <button type="button" onClick={() => actions.sendOrderToKitchen(order.id)}>To kitchen</button>
       <button type="button" onClick={() => actions.bumpKdsTicket(state.kdsTickets[0]?.id ?? "")}>Advance ticket</button>
       <button type="button" onClick={() => actions.completePosSale(order.id, "GCash", 0)}>Pay GCash</button>
-      <button type="button" onClick={() => actions.setPlan("enterprise", "INV-TEST-1")}>Activate enterprise</button>
+      <button type="button" onClick={() => actions.setPlan("pro", "INV-TEST-1")}>Activate Pro</button>
     </div>
   );
 }
@@ -109,10 +109,10 @@ describe("PayMongo digital checkout", () => {
     render(<PosStoreProvider><KitchenProbe /></PosStoreProvider>);
     await screen.findByTestId("plan");
 
-    await user.click(screen.getByRole("button", { name: "Activate enterprise" }));
+    await user.click(screen.getByRole("button", { name: "Activate Pro" }));
     await waitFor(async () => {
       const plan = await snapshot("plan");
-      expect(plan.plan).toBe("enterprise");
+      expect(plan.plan).toBe("pro");
       expect(plan.status).toBe("Paid");
       expect(plan.invoices).toBe(1);
     });
@@ -146,11 +146,11 @@ describe("POST /api/webhooks/billing", () => {
     const response = await billingWebhook(new Request("http://localhost/api/webhooks/billing", {
       method: "POST",
       headers: { "content-type": "application/json", "x-billing-secret": "billing_test_secret" },
-      body: JSON.stringify({ tenantId: "tenant_demo_tanawa", plan: "enterprise", invoiceId: "INV-42", status: "paid" }),
+      body: JSON.stringify({ tenantId: "tenant_demo_tanawa", plan: "pro", invoiceId: "INV-42", status: "paid" }),
     }));
     expect(response.status).toBe(200);
     const payload = (await response.json()) as { plan: string; mode: string; invoiceNumber: string };
-    expect(payload).toMatchObject({ plan: "enterprise", mode: "local", invoiceNumber: "INV-42" });
+    expect(payload).toMatchObject({ plan: "pro", mode: "local", invoiceNumber: "INV-42" });
   });
 
   it("verifies the Paymongo-Signature header and derives the plan from centavos", async () => {
@@ -165,7 +165,7 @@ describe("POST /api/webhooks/billing", () => {
             id: "pay_123",
             attributes: {
               reference_number: "tenant_demo_tanawa",
-              amount: 149000,
+              amount: 143600,
               status: "paid",
               metadata: { tenant_id: "tenant_demo_tanawa" },
             },
@@ -181,7 +181,7 @@ describe("POST /api/webhooks/billing", () => {
     }));
     expect(response.status).toBe(200);
     const payload = (await response.json()) as { plan: string; tenantId: string; status: string };
-    expect(payload).toMatchObject({ plan: "starter", tenantId: "tenant_demo_tanawa", status: "paid" });
+    expect(payload).toMatchObject({ plan: "business", tenantId: "tenant_demo_tanawa", status: "paid" });
   });
 
   it("rejects an unsigned webhook", async () => {

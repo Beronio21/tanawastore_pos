@@ -18,6 +18,11 @@ export function formatMoneyPrefix(value: number, symbol: string = CURRENCY_SYMBO
   return `${symbol}${Number(value || 0).toFixed(2)}`;
 }
 
+/** "₱1,436" — whole-peso plan prices with thousands grouping. */
+export function formatPesoWhole(value: number, symbol: string = CURRENCY_SYMBOL): string {
+  return `${symbol}${Math.round(Number(value) || 0).toLocaleString("en-US")}`;
+}
+
 /** "2.000 kg" / "100.00 pcs" — mono-spaced stock quantities. */
 export function formatQty(value: number, unit = ""): string {
   const decimals = unit === "pcs" ? 2 : 3;

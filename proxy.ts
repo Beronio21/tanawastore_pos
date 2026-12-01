@@ -46,6 +46,8 @@ const clerk = clerkMiddleware(async (auth, req) => {
 
   // Billing webhooks are public but verified by their signature inside the route.
   if (pathname === "/api/webhooks/billing") return NextResponse.next();
+  // Prospective store owners can browse subscription plans without signing in.
+  if (pathname === "/pricing" || pathname.startsWith("/pricing/")) return NextResponse.next();
 
   // Signed-in platform admins skip the root sign-in page and land in /admin.
   // Detection here is claims/env-only so middleware stays free of Clerk API calls.

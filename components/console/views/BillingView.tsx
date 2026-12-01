@@ -10,7 +10,8 @@ import {
 } from "lucide-react";
 import { usePosStore } from "@/lib/pos-store";
 import type { AttachedCard, BillingDetails } from "@/lib/console-data";
-import { BILLING_PLANS, type PlanId } from "@/lib/billing-plans";
+import { PLANS, PLAN_IDS, getPlanById, type PlanId } from "@/lib/plans";
+import { PlanComparisonTable } from "@/components/pricing/PlanComparisonTable";
 import { Card, TH, TD, ROW } from "../ui";
 
 export type BillingTab = "overview" | "subscriptions" | "invoices" | "settings";
@@ -22,7 +23,6 @@ const TABS: { id: BillingTab; label: string }[] = [
   { id: "settings", label: "Settings" },
 ];
 
-const PLAN_PRICE = 3795;
 const PLAN_UNTIL = "December 7, 2026";
 
 function php(value: number): string {
@@ -45,26 +45,39 @@ function AwaitingPill() {
   );
 }
 
+function trialDaysLeft(trialEndsAt: string | undefined): number {
+  if (!trialEndsAt) return 0;
+  const ms = new Date(trialEndsAt).getTime() - Date.now();
+  return Math.max(0, Math.ceil(ms / (24 * 60 * 60 * 1000)));
+}
+
 function PlanSummary() {
   const { state } = usePosStore();
+  const plan = getPlanById(state.plan);
   const status = state.subscriptionStatus;
+  const daysLeft = trialDaysLeft(state.trialEndsAt);
+  const until = state.trialEndsAt
+    ? new Date(state.trialEndsAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
+    : PLAN_UNTIL;
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2">
-        <span className="text-sm font-bold">Poster</span>
+        <span className="text-sm font-bold">TanAwa {plan.name}</span>
         <TrialPill status={status} />
       </div>
       <div className="font-mono text-lg font-extrabold text-[#1A73E8] dark:text-[#7EB3F5]">
-        {php(PLAN_PRICE)}
+        {php(plan.monthlyPricePhp)}
         <span className="text-xs font-normal text-slate-500">/mo</span>
       </div>
-      <div className="text-xs text-slate-500 dark:text-slate-400">Until {PLAN_UNTIL}</div>
+      <div className="text-xs text-slate-500 dark:text-slate-400">
+        {status === "Trial" ? `Trial · ${daysLeft} days left (ends ${until})` : `Active paid · renews ${until}`}
+      </div>
       <div className="flex items-center justify-between border-t border-[#EEF1F4] pt-2 text-xs dark:border-[#33373E]">
         <span>
-          Plan <strong>Pro</strong>
-          <span className="ml-2 text-slate-500 dark:text-slate-400">1 location</span>
+          Catalog usage <strong>{state.menuItems.length} / {plan.productLimit.toLocaleString()}</strong>
+          <span className="ml-2 text-slate-500 dark:text-slate-400">products & recipes</span>
         </span>
-        <span className="font-mono font-semibold">{php(PLAN_PRICE)}</span>
+        <span className="font-mono font-semibold">{php(plan.monthlyPricePhp)}</span>
       </div>
     </div>
   );
@@ -178,18 +191,29 @@ export function BillingView({ initialTab = "overview" }: { initialTab?: BillingT
       )}
 
       {tab === "subscriptions" && (
-        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
-          <Card className="p-5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold">Active</h2>
-              <ManageMenu open={manageOpen} onToggle={() => setManageOpen((current) => !current)} onClose={() => setManageOpen(false)} />
+        <>
+          <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
+            <Card className="p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold">Active</h2>
+                <ManageMenu open={manageOpen} onToggle={() => setManageOpen((current) => !current)} onClose={() => setManageOpen(false)} />
+              </div>
+              <div className="mt-4">
+                <PlanSummary />
+              </div>
+            </Card>
+            <PlanCards />
+          </div>
+
+          <details className="mt-4 rounded-xl border border-[#E5E8EC] bg-white p-4 dark:border-[#33373E] dark:bg-[#24272C]">
+            <summary className="cursor-pointer text-xs font-bold text-[#1A73E8] dark:text-[#7EB3F5]">
+              Compare all plan features
+            </summary>
+            <div className="mt-3">
+              <PlanComparisonTable id="compare-plans-billing" />
             </div>
-            <div className="mt-4">
-              <PlanSummary />
-            </div>
-          </Card>
-          <PlanCards />
-        </div>
+          </details>
+        </>
       )}
 
       {tab === "invoices" && (
@@ -234,7 +258,7 @@ export function BillingView({ initialTab = "overview" }: { initialTab?: BillingT
   );
 }
 
-/** Starter / Pro / Enterprise cards wired to PayMongo checkout or sandbox confirmation. */
+/** Mini / Business / Pro cards wired to PayMongo checkout or sandbox confirmation. */
 function PlanCards() {
   const { state, actions } = usePosStore();
   const [busy, setBusy] = useState<PlanId | null>(null);
@@ -262,7 +286,7 @@ function PlanCards() {
         const intent = await fetch("/api/v1/payments/paymongo/intent", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ amount: BILLING_PLANS[plan].price, method: "Card", description: `TanAwa ${BILLING_PLANS[plan].name} plan`, reference: state.settings.subdomain }),
+          body: JSON.stringify({ planId: plan, method: "Card", reference: state.settings.subdomain }),
         });
         const payload = (await intent.json()) as { checkoutUrl?: string | null; error?: string };
         if (!intent.ok) throw new Error(payload.error ?? "PayMongo checkout failed");
@@ -289,19 +313,28 @@ function PlanCards() {
       <h2 className="text-sm font-bold">Plans</h2>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">PayMongo checkout in PHP. Sandbox mode activates instantly.</p>
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        {Object.values(BILLING_PLANS).map((plan) => {
+        {PLAN_IDS.map((planId) => {
+          const plan = PLANS[planId];
           const active = state.plan === plan.id;
+          const currentPrice = getPlanById(state.plan).monthlyPricePhp;
+          const action = active ? "Current Plan" : plan.monthlyPricePhp > currentPrice ? "Upgrade" : "Switch Plan";
           return (
             <div key={plan.id} className={`flex flex-col justify-between rounded-xl border p-4 ${active ? "border-2 border-[#1DB954] bg-emerald-50/30 dark:bg-emerald-950/20" : "border-[#E5E8EC] dark:border-[#33373E]"}`}>
               <div>
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-bold">{plan.name}</span>
-                  {active && <span className="rounded-full bg-[#1DB954] px-2 py-0.5 text-[9px] font-bold text-white">ACTIVE</span>}
+                  {active ? (
+                    <span className="rounded-full bg-[#1DB954] px-2 py-0.5 text-[9px] font-bold text-white">CURRENT PLAN</span>
+                  ) : plan.badge ? (
+                    <span className="rounded-full bg-[#1DB954] px-2 py-0.5 text-[9px] font-bold text-white">{plan.badge}</span>
+                  ) : null}
                 </div>
                 <div className="mt-1 font-mono text-lg font-extrabold text-[#1A73E8] dark:text-[#7EB3F5]">
-                  {php(plan.price)}<span className="text-[10px] font-normal text-slate-400">/mo</span>
+                  {php(plan.monthlyPricePhp)}<span className="text-[10px] font-normal text-slate-400">/mo</span>
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">{plan.description}</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                  {plan.tagline} · {plan.productLimit.toLocaleString()} items
+                </p>
               </div>
               <button
                 type="button"
@@ -309,7 +342,7 @@ function PlanCards() {
                 onClick={() => void subscribe(plan.id)}
                 className="mt-3 w-full rounded-lg bg-[#0077FF] py-2 text-xs font-bold text-white hover:bg-[#0067DF] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {active ? "Current plan" : busy === plan.id ? "Starting…" : `Subscribe · ${php(plan.price)}`}
+                {active ? action : busy === plan.id ? "Starting…" : `${action} · ${php(plan.monthlyPricePhp)}`}
               </button>
             </div>
           );

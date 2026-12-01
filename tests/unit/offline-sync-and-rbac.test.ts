@@ -111,20 +111,20 @@ describe("position-based RBAC", () => {
 });
 
 describe("subscription plan caps", () => {
-  it("enforces starter caps for one location, one register and five employees", () => {
-    expect(planLimit("starter", "locations")).toBe(1);
-    expect(withinPlanLimit("starter", "locations", 0)).toBe(true);
-    expect(withinPlanLimit("starter", "locations", 1)).toBe(false);
-    expect(withinPlanLimit("starter", "registers", 1)).toBe(false);
-    expect(withinPlanLimit("starter", "employees", 4)).toBe(true);
-    expect(withinPlanLimit("starter", "employees", 5)).toBe(false);
+  it("enforces mini caps for one location, one register and five employees", () => {
+    expect(planLimit("mini", "locations")).toBe(1);
+    expect(withinPlanLimit("mini", "locations", 0)).toBe(true);
+    expect(withinPlanLimit("mini", "locations", 1)).toBe(false);
+    expect(withinPlanLimit("mini", "registers", 1)).toBe(false);
+    expect(withinPlanLimit("mini", "employees", 4)).toBe(true);
+    expect(withinPlanLimit("mini", "employees", 5)).toBe(false);
   });
 
-  it("enforces pro caps and treats enterprise as unlimited", () => {
-    expect(withinPlanLimit("pro", "locations", 2)).toBe(true);
-    expect(withinPlanLimit("pro", "locations", 3)).toBe(false);
-    expect(withinPlanLimit("pro", "registers", 4)).toBe(true);
-    expect(BILLING_PLANS.enterprise.limits.locations).toBe(Number.POSITIVE_INFINITY);
-    expect(withinPlanLimit("enterprise", "registers", 10_000)).toBe(true);
+  it("enforces business caps and treats pro as unlimited", () => {
+    expect(withinPlanLimit("business", "locations", 2)).toBe(true);
+    expect(withinPlanLimit("business", "locations", 3)).toBe(false);
+    expect(withinPlanLimit("business", "registers", 4)).toBe(true);
+    expect(BILLING_PLANS.pro.limits.locations).toBe(Number.POSITIVE_INFINITY);
+    expect(withinPlanLimit("pro", "registers", 10_000)).toBe(true);
   });
 });

@@ -1,5 +1,6 @@
 import { SignIn } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
@@ -34,6 +35,12 @@ export default function Home() {
       >
         <HomeSignIn />
       </Suspense>
+      <p className="mt-4 text-center text-xs text-slate-500 dark:text-slate-400">
+        New to TanAwa?{" "}
+        <Link href="/pricing" className="font-semibold text-[#1A73E8] hover:underline dark:text-[#7EB3F5]">
+          View Pricing (from ₱436/mo)
+        </Link>
+      </p>
     </AuthShell>
   );
 }

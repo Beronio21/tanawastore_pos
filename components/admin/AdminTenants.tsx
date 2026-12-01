@@ -21,6 +21,7 @@ import {
   type AdminTenant,
   type AdminTenantsResponse,
 } from "@/lib/admin";
+import { PLANS } from "@/lib/plans";
 import {
   ADMIN_CARD,
   ADMIN_DANGER,
@@ -41,7 +42,7 @@ type CreateFormState = {
   ownerName: string;
   ownerEmail: string;
   plan: AdminPlan;
-  trialLength: "14" | "30" | "paid";
+  trialLength: "15" | "30" | "paid";
 };
 
 const NEW_TENANT: CreateFormState = {
@@ -50,7 +51,7 @@ const NEW_TENANT: CreateFormState = {
   ownerName: "",
   ownerEmail: "",
   plan: "pro",
-  trialLength: "14",
+  trialLength: "15",
 };
 
 type EditFormState = {
@@ -419,7 +420,8 @@ export function AdminTenants() {
               >
                 {ADMIN_PLANS.map((plan) => (
                   <option key={plan} value={plan}>
-                    {planLabel(plan)} ₱{ADMIN_PLAN_PRICES[plan].toLocaleString()}/mo
+                    {planLabel(plan)} — ₱{ADMIN_PLAN_PRICES[plan].toLocaleString()}/mo (
+                    {PLANS[plan].productLimit.toLocaleString()} items)
                   </option>
                 ))}
               </select>
@@ -452,7 +454,7 @@ export function AdminTenants() {
                   setCreateForm((current) => ({ ...current, trialLength: event.target.value as CreateFormState["trialLength"] }))
                 }
               >
-                <option value="14">14 days</option>
+                <option value="15">15 days</option>
                 <option value="30">30 days</option>
                 <option value="paid">Active Paid</option>
               </select>
@@ -507,7 +509,12 @@ export function AdminTenants() {
                 value={editForm.plan}
                 onChange={(event) => setEditForm((current) => (current ? { ...current, plan: event.target.value as AdminPlan } : current))}
               >
-                {ADMIN_PLANS.map((plan) => <option key={plan} value={plan}>{planLabel(plan)}</option>)}
+                {ADMIN_PLANS.map((plan) => (
+                  <option key={plan} value={plan}>
+                    {planLabel(plan)} — ₱{ADMIN_PLAN_PRICES[plan].toLocaleString()}/mo (
+                    {PLANS[plan].productLimit.toLocaleString()} items)
+                  </option>
+                ))}
               </select>
             </label>
             <label>

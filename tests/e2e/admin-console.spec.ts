@@ -49,9 +49,11 @@ test("admin tenants page creates, edits, suspends and deletes a store", async ({
 
   // Edit the plan.
   await page.getByRole("button", { name: `Edit ${name}` }).click();
-  await page.getByLabel("Subscription plan").selectOption("enterprise");
+  await page.getByLabel("Subscription plan").selectOption("mini");
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("row").filter({ hasText: name })).toContainText("Enterprise");
+  // The PATCH route compiles on first use and the save closes the dialog.
+  await expect(page.getByRole("dialog", { name: `Edit ${name}` })).toBeHidden({ timeout: 30_000 });
+  await expect(page.getByRole("row").filter({ hasText: name })).toContainText("Mini", { timeout: 30_000 });
 
   // Suspend and reactivate the store.
   await page.getByRole("button", { name: `Suspend ${name}` }).click();

@@ -5,7 +5,7 @@
  * uses the sandbox simulator so CI and offline demos never need network access.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { BILLING_PLANS, type PlanId } from "./billing-plans";
+import { PLANS, type PlanId } from "./plans";
 
 export const PAYMONGO_API = "https://api.paymongo.com/v1";
 
@@ -79,8 +79,8 @@ export function verifyPaymongoSignature(
 
 /** Map a subscription amount (centavos) back to a plan tier. */
 export function planForAmount(centavos: number): PlanId | null {
-  for (const plan of Object.values(BILLING_PLANS)) {
-    if (toCentavos(plan.price) === centavos) return plan.id;
+  for (const plan of Object.values(PLANS)) {
+    if (plan.paymongoCentavos === centavos) return plan.id;
   }
   return null;
 }
@@ -90,19 +90,26 @@ export type CheckoutInput = {
   method: string;
   description: string;
   reference: string;
+  /** Copied onto the PayMongo session; the billing webhook reads `planId`. */
+  metadata?: Record<string, string>;
   successUrl?: string;
   cancelUrl?: string;
 };
+
+/** Philippine e-wallets offered on the hosted PayMongo checkout page. */
+const CHECKOUT_METHOD_LADDER: string[][] = [
+  ["card", "gcash", "paymaya", "grab_pay", "qrph"],
+  ["card", "gcash", "paymaya", "grab_pay"],
+  ["card", "gcash", "paymaya"],
+];
 
 /** Create a PayMongo Checkout Session. Throws on non-2xx responses. */
 export async function createPaymongoCheckout(input: CheckoutInput): Promise<PaymongoIntent> {
   const secret = process.env.PAYMONGO_SECRET_KEY;
   if (!secret) throw new Error("PAYMONGO_SECRET_KEY is not configured");
 
-  const response = await fetch(`${PAYMONGO_API}/checkout_sessions`, {
-    method: "POST",
-    headers: paymongoHeaders(secret),
-    body: JSON.stringify({
+  const body = (paymentMethodTypes: string[]) =>
+    JSON.stringify({
       data: {
         attributes: {
           send_email_receipt: false,
@@ -110,7 +117,8 @@ export async function createPaymongoCheckout(input: CheckoutInput): Promise<Paym
           show_line_items: true,
           description: input.description,
           reference_number: input.reference,
-          payment_method_types: [input.method.toLowerCase().replace(/\s+/g, "_")],
+          metadata: input.metadata ?? {},
+          payment_method_types: paymentMethodTypes,
           line_items: [
             {
               currency: "PHP",
@@ -123,12 +131,25 @@ export async function createPaymongoCheckout(input: CheckoutInput): Promise<Paym
           cancel_url: input.cancelUrl ?? "http://localhost:3000/pos",
         },
       },
-    }),
-  });
+    });
 
-  if (!response.ok) {
-    const detail = await response.text();
-    throw new Error(`PayMongo checkout failed (${response.status}): ${detail.slice(0, 300)}`);
+  // Some methods (e.g. qrph) may not be enabled on the merchant account; on a
+  // 400 walk down the ladder so checkout creation never hard-fails.
+  let response: Response | null = null;
+  let lastError = "";
+  for (const methods of CHECKOUT_METHOD_LADDER) {
+    response = await fetch(`${PAYMONGO_API}/checkout_sessions`, {
+      method: "POST",
+      headers: paymongoHeaders(secret),
+      body: body(methods),
+    });
+    if (response.ok) break;
+    lastError = await response.text();
+    if (response.status !== 400) break;
+  }
+
+  if (!response?.ok) {
+    throw new Error(`PayMongo checkout failed (${response?.status ?? "network"}): ${(lastError || "").slice(0, 300)}`);
   }
 
   const json = (await response.json()) as {

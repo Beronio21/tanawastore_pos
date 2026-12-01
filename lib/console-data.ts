@@ -772,7 +772,7 @@ export type ConsoleState = {
   /** Management Console persistence pill: Saved / Saving… / Offline. */
   syncStatus: SyncStatus;
 
-  plan: "starter" | "pro" | "enterprise";
+  plan: "mini" | "business" | "pro";
   onboardingCompleted: boolean;
   tenantProfile: TenantProfile | null;
   onboarding: OnboardingProgress;
@@ -824,6 +824,8 @@ export type ConsoleState = {
   kdsTickets: KdsTicket[];
   posPayMethod: PaymentMethod;
   subscriptionStatus: "Trial" | "Paid";
+  /** ISO date the trial or current paid period ends. */
+  trialEndsAt?: string;
   pendingInvoice: PendingInvoice | null;
   paidInvoices: PaidInvoice[];
   billingDetails: BillingDetails;
@@ -1428,12 +1430,13 @@ export const INITIAL_CONSOLE_STATE: ConsoleState = {
   kdsTickets: [],
   posPayMethod: "Cash",
   subscriptionStatus: "Trial",
+  trialEndsAt: "2026-12-07T00:00:00.000Z",
   pendingInvoice: {
     id: "inv-305637",
     number: "305637",
-    item: "Poster Pro per month",
+    item: "TanAwa Pro per month",
     qty: 1,
-    amount: 3795,
+    amount: 2426,
     payBy: "December 7, 2026",
     created: "23 November, 2026",
   },

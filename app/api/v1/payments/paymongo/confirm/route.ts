@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   }
 
   if (!isPlanId(body.plan)) {
-    return NextResponse.json({ error: "plan must be starter, pro or enterprise" }, { status: 400 });
+    return NextResponse.json({ error: "plan must be mini, business or pro" }, { status: 400 });
   }
 
   if (paymongoMode() === "live") {

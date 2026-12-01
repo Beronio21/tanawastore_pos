@@ -2,11 +2,11 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { applyPaidPlan, isPlanId } from "@/lib/billing-server";
 import { planForAmount, verifyPaymongoSignature } from "@/lib/paymongo";
-import type { TenantPlan } from "@/db/schema";
+import { normalizePlanId } from "@/lib/plans";
 
 type LegacyBillingEvent = {
   tenantId?: string;
-  plan?: TenantPlan;
+  plan?: string;
   invoiceId?: string;
   status?: "paid" | "failed";
 };
@@ -77,7 +77,7 @@ export async function POST(request: Request) {
   if (legacy) {
     if (!parsed.tenantId) return NextResponse.json({ error: "tenantId is required" }, { status: 400 });
     if (parsed.status === "failed") return NextResponse.json({ ok: true, status: "failed" });
-    const plan = isPlanId(parsed.plan) ? parsed.plan : "pro";
+    const plan = isPlanId(parsed.plan) ? normalizePlanId(parsed.plan) : "pro";
     const result = await applyPaidPlan({
       tenantId: parsed.tenantId,
       plan,
@@ -100,7 +100,8 @@ export async function POST(request: Request) {
   const attributes = resource?.attributes;
   const paidPayment = attributes?.payments?.find((payment) => payment.attributes?.status === "paid");
   const centavos = paidPayment?.attributes?.amount ?? attributes?.amount ?? 0;
-  const plan = planForAmount(centavos) ?? "pro";
+  const metadataPlan = attributes?.metadata?.planId ?? attributes?.metadata?.plan_id;
+  const plan = isPlanId(metadataPlan) ? normalizePlanId(metadataPlan) : planForAmount(centavos) ?? "pro";
   const result = await applyPaidPlan({
     tenantId,
     plan,

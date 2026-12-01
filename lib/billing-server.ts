@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
-import { BILLING_PLANS, type PlanId } from "./billing-plans";
+import { PLANS, normalizePlanId, type PlanId } from "./plans";
 
 export type PaidPlanResult = {
   ok: boolean;
@@ -13,23 +13,32 @@ export type PaidPlanResult = {
   trialEndsAt: string;
 };
 
-export function isPlanId(value: unknown): value is PlanId {
-  return typeof value === "string" && Object.hasOwn(BILLING_PLANS, value);
+/** Accepts current ids plus legacy `starter` / `enterprise` payloads. */
+export function isPlanId(value: unknown): value is PlanId | "starter" | "enterprise" {
+  return (
+    typeof value === "string" &&
+    (value === "mini" || value === "business" || value === "pro" || value === "starter" || value === "enterprise")
+  );
 }
 
 /**
- * Activate `plan` for a tenant, extend the trial/subscription by 30 days and
- * record a Paid invoice. Safe to call twice for the same webhook reference.
+ * Activate `plan` for a tenant, record a Paid invoice covering the next 30
+ * days and clear `trialEndsAt` so the store stops showing the trial banner.
+ * Safe to call twice for the same webhook reference.
  */
 export async function applyPaidPlan(input: {
   tenantId: string;
-  plan: PlanId;
+  plan: PlanId | string;
   amount?: number;
   invoiceNumber?: string;
   reference?: string | null;
 }): Promise<PaidPlanResult> {
+  const plan = normalizePlanId(input.plan);
   const invoiceNumber = input.invoiceNumber ?? `INV-${Date.now()}`;
-  const trialEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  // Paid stores clear the trial marker; the invoice `paidAt` is the billing
+  // period anchor (renewals simply insert another paid invoice).
+  const trialEndsAt = null;
+  const periodEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
   const db = getDb();
   if (!db) {
@@ -37,15 +46,15 @@ export async function applyPaidPlan(input: {
       ok: true,
       mode: "local",
       tenantId: input.tenantId,
-      plan: input.plan,
+      plan,
       invoiceNumber,
-      trialEndsAt: trialEndsAt.toISOString(),
+      trialEndsAt: periodEndsAt.toISOString(),
     };
   }
 
   await db
     .update(schema.tenants)
-    .set({ plan: input.plan, trialEndsAt, onboardingCompleted: true })
+    .set({ plan, trialEndsAt, onboardingCompleted: true })
     .where(eq(schema.tenants.id, input.tenantId));
 
   await db
@@ -54,8 +63,8 @@ export async function applyPaidPlan(input: {
       id: randomUUID(),
       tenantId: input.tenantId,
       number: invoiceNumber,
-      plan: input.plan,
-      amount: String(input.amount ?? BILLING_PLANS[input.plan].price),
+      plan,
+      amount: String(input.amount ?? PLANS[plan].monthlyPricePhp),
       currency: "PHP",
       status: "paid",
       provider: "paymongo",
@@ -68,8 +77,8 @@ export async function applyPaidPlan(input: {
     ok: true,
     mode: "postgres",
     tenantId: input.tenantId,
-    plan: input.plan,
+    plan,
     invoiceNumber,
-    trialEndsAt: trialEndsAt.toISOString(),
+    trialEndsAt: periodEndsAt.toISOString(),
   };
 }

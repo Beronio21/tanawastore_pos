@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { getDb, hasDatabase, schema } from "@/db";
 import { getServerTenantContext } from "@/lib/tenant";
 import { presetFor, type BusinessType } from "@/lib/onboarding-presets";
+import { TRIAL_DAYS } from "@/lib/plans";
 
 export type OnboardingCompleteBody = {
   businessName: string;
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
         timezone: body.timezone ?? "(+08:00) — Asia/Manila",
         onboardingCompleted: true,
         plan: "pro",
-        trialEndsAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 14),
+        trialEndsAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * TRIAL_DAYS),
       });
     } else {
       await tx.update(schema.tenants)

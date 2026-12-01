@@ -34,6 +34,7 @@ export type BootstrapResponse = {
   permissions?: PermissionSet;
   employeeId?: string | null;
   plan?: ConsoleState["plan"];
+  subscriptionStatus?: ConsoleState["subscriptionStatus"];
   onboardingRequired?: boolean;
   onboardingCompleted?: boolean;
   tenant?: { name?: string; plan?: ConsoleState["plan"]; trialEndsAt?: Timestamp } | null;
@@ -133,6 +134,10 @@ export function applyBootstrap(base: ConsoleState, payload: BootstrapResponse): 
   if (Object.keys(delivery).length) state.deliverySettings = { ...state.deliverySettings, ...delivery };
 
   if (payload.plan) state.plan = payload.plan;
+  if (payload.subscriptionStatus) state.subscriptionStatus = payload.subscriptionStatus;
+  if (payload.tenant) {
+    state.trialEndsAt = payload.tenant.trialEndsAt ? iso(payload.tenant.trialEndsAt) : undefined;
+  }
   if (payload.tenant?.name) state.settings.companyName = payload.tenant.name;
 
   const locations = payload.locations ?? [];

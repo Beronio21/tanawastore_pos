@@ -81,7 +81,7 @@ describe("admin API isolation", () => {
           businessType: "cafe",
           ownerName: "Blocked Owner",
           ownerEmail: "blocked@tanawa.test",
-          plan: "starter",
+          plan: "mini",
           trialDays: 14,
         }),
       ),
@@ -122,7 +122,7 @@ describe("admin store and owner lifecycle", () => {
         businessType: "cafe",
         ownerName: "Ana Lim",
         ownerEmail: "Ana@Tanawa.test",
-        plan: "starter",
+        plan: "mini",
         trialDays: 14,
       }),
     );
@@ -136,7 +136,7 @@ describe("admin store and owner lifecycle", () => {
     expect(createdPayload.provisioned.registerLogin).toBeTruthy();
 
     const listed = await getTenants(
-      new Request("http://localhost/api/v1/admin/tenants?search=admin%20test&plan=starter&status=active"),
+      new Request("http://localhost/api/v1/admin/tenants?search=admin%20test&plan=mini&status=active"),
     );
     expect(listed.status).toBe(200);
     const listedPayload = (await listed.json()) as { tenants: { id: string }[] };
@@ -144,7 +144,7 @@ describe("admin store and owner lifecycle", () => {
 
     const updated = await patchTenantRoute(
       jsonRequest(`/api/v1/admin/tenants/${tenantId}`, "PATCH", {
-        plan: "enterprise",
+        plan: "pro",
         status: "suspended",
         extendTrialDays: 14,
       }),
@@ -154,7 +154,7 @@ describe("admin store and owner lifecycle", () => {
     const updatedPayload = (await updated.json()) as {
       tenant: { plan: string; status: string; trialEndsAt: string | null };
     };
-    expect(updatedPayload.tenant.plan).toBe("enterprise");
+    expect(updatedPayload.tenant.plan).toBe("pro");
     expect(updatedPayload.tenant.status).toBe("suspended");
     expect(updatedPayload.tenant.trialEndsAt).not.toBeNull();
 

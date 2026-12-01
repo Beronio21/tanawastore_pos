@@ -90,9 +90,9 @@ describe("PayMongo helpers", () => {
   });
 
   it("maps plan amounts back to tiers", () => {
-    expect(planForAmount(149000)).toBe("starter");
-    expect(planForAmount(379500)).toBe("pro");
-    expect(planForAmount(799000)).toBe("enterprise");
+    expect(planForAmount(43600)).toBe("mini");
+    expect(planForAmount(143600)).toBe("business");
+    expect(planForAmount(242600)).toBe("pro");
     expect(planForAmount(123)).toBeNull();
   });
 });

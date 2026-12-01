@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import {
   Check,
@@ -10,7 +11,8 @@ import {
   X,
 } from "lucide-react";
 import { usePosStore } from "@/lib/pos-store";
-import { formatMoney, formatQty } from "@/lib/format";
+import { formatMoney, formatPesoWhole, formatQty } from "@/lib/format";
+import { PLANS, PLAN_IDS } from "@/lib/plans";
 import { ThermalReceiptPrint } from "@/components/pos/ThermalReceiptPrint";
 import { accountDisplayName, type ButcheryLineItem, type InventoryCheckLine, type StockDeductionLine, type SupplyLineItem, type TransferLineItem } from "@/lib/console-data";
 import { ImageUploadButton } from "./ImageUploadButton";
@@ -61,19 +63,15 @@ function Header({ title, onClose }: { title: string; onClose: () => void }) {
 
 export function SubscriptionModal() {
   const { actions } = usePosStore();
-  const plans = [
-    { name: "Mini", price: "$26", features: ["1 POS Register", "Up to 100 menu items", "Basic stock & sales reports"], popular: false },
-    { name: "Business", price: "$44", features: ["300 menu items & modifiers", "Kitchen Kit (KDS) & Delivery", "Payroll & Promotions"], popular: true },
-    { name: "Pro", price: "$62", features: ["1,500 menu items", "Floor plan & reservations", "Full P&L & access control"], popular: false },
-  ];
+  const plans = PLAN_IDS.map((id) => PLANS[id]);
 
   return (
     <Overlay onClose={actions.closeModal}>
       <Card className="max-w-2xl rounded-2xl">
         <div className="flex items-center justify-between bg-[#0077FF] px-6 py-4 text-white">
           <div>
-            <h3 className="text-base font-bold">Poster POS Subscription Plans</h3>
-            <p className="text-xs text-sky-100">Trial period ends on 7 December 2026 • Account: tanawastore.pos</p>
+            <h3 className="text-base font-bold">TanAwa POS Subscription Plans</h3>
+            <p className="text-xs text-sky-100">15 days free trial • Account: tanawastore.pos</p>
           </div>
           <button type="button" onClick={actions.closeModal} aria-label="Close subscription modal" className="cursor-pointer text-white/80 hover:text-white">
             <X className="h-5 w-5" />
@@ -82,40 +80,37 @@ export function SubscriptionModal() {
         <div className="grid grid-cols-1 gap-4 p-6 text-xs sm:grid-cols-3">
           {plans.map((plan) => (
             <div
-              key={plan.name}
+              key={plan.id}
               className={`flex flex-col justify-between space-y-4 rounded-xl border p-4 ${
-                plan.popular ? "border-2 border-[#1DB954] bg-emerald-50/30 dark:bg-emerald-950/20" : "border-slate-200 dark:border-[#33373E]"
+                plan.badge ? "border-2 border-[#1DB954] bg-emerald-50/30 dark:bg-emerald-950/20" : "border-slate-200 dark:border-[#33373E]"
               }`}
             >
               <div>
-                {plan.popular && (
-                  <span className="rounded-full bg-[#1DB954] px-2 py-0.5 text-[10px] font-bold text-white">POPULAR</span>
+                {plan.badge && (
+                  <span className="rounded-full bg-[#1DB954] px-2 py-0.5 text-[10px] font-bold text-white">{plan.badge}</span>
                 )}
                 <div className="mt-1 text-base font-bold">{plan.name}</div>
                 <div className="mt-1 font-mono text-2xl font-extrabold text-[#1A73E8] dark:text-[#7EB3F5]">
-                  {plan.price}
+                  {formatPesoWhole(plan.monthlyPricePhp)}
                   <span className="text-xs font-normal text-slate-400">/mo</span>
                 </div>
                 <ul className="mt-3 space-y-1.5 text-slate-600 dark:text-slate-300">
-                  {plan.features.map((feature) => (
+                  {plan.highlights.map((feature) => (
                     <li key={feature}>• {feature}</li>
                   ))}
                 </ul>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  actions.closeModal();
-                  actions.showToast(`Selected Poster POS "${plan.name}" plan!`, "success");
-                }}
+              <Link
+                href="/manage/settings/billing"
+                onClick={actions.closeModal}
                 className={
-                  plan.popular
-                    ? "w-full cursor-pointer rounded-lg bg-[#1DB954] py-2 font-bold text-white hover:bg-[#18A348]"
-                    : "w-full cursor-pointer rounded-lg border border-[#1A73E8] py-2 font-bold text-[#1A73E8] hover:bg-[#E8EFF7] dark:text-[#7EB3F5]"
+                  plan.badge
+                    ? "block w-full cursor-pointer rounded-lg bg-[#1DB954] py-2 text-center font-bold text-white hover:bg-[#18A348]"
+                    : "block w-full cursor-pointer rounded-lg border border-[#1A73E8] py-2 text-center font-bold text-[#1A73E8] hover:bg-[#E8EFF7] dark:text-[#7EB3F5]"
                 }
               >
-                Select {plan.name}
-              </button>
+                Choose {plan.name}
+              </Link>
             </div>
           ))}
         </div>

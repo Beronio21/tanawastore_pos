@@ -79,11 +79,11 @@ describe("POST /api/v1/admin/tenants creation", () => {
   });
 
   it("treats a null trial length as an active paid subscription", async () => {
-    const result = await createTenant(tenantInput({ plan: "enterprise", trialDays: null }), ACTOR);
+    const result = await createTenant(tenantInput({ plan: "pro", trialDays: null }), ACTOR);
     expect(result.tenant.trialEndsAt).toBeNull();
     const overview = await getOverview();
-    expect(overview.kpis.mrr).toBe(7990);
-    expect(overview.kpis.paidSubscriptions.enterprise).toBe(1);
+    expect(overview.kpis.mrr).toBe(2426);
+    expect(overview.kpis.paidSubscriptions.pro).toBe(1);
   });
 });
 

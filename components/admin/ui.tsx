@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
+import { getPlanById, normalizePlanId } from "@/lib/plans";
 
 export const ADMIN_CARD =
   "rounded-xl border border-[#E5E8EC] bg-white p-4 dark:border-[#33373E] dark:bg-[#24272C]";
@@ -17,14 +18,14 @@ export const ADMIN_DANGER =
   "inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-bold text-white disabled:opacity-50";
 
 export function PlanBadge({ plan }: { plan: string }) {
+  const normalized = normalizePlanId(plan);
   const tone =
-    plan === "enterprise"
+    normalized === "pro"
       ? "bg-violet-500/15 text-violet-700 dark:text-violet-300"
-      : plan === "pro"
+      : normalized === "business"
         ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
         : "bg-slate-500/15 text-slate-700 dark:text-slate-300";
-  const label = plan === "enterprise" ? "Enterprise" : plan === "pro" ? "Pro" : "Starter";
-  return <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${tone}`}>{label}</span>;
+  return <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${tone}`}>{getPlanById(normalized).name}</span>;
 }
 
 export function StatusPill({ status }: { status: string }) {

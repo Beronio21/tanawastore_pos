@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb, hasDatabase, schema } from "@/db";
 import { REGISTER_COOKIE, cookieFromRequest, getRequestTenantContext } from "@/lib/tenant";
 import type { BootstrapResponse } from "@/lib/bootstrap";
+import { normalizePlanId } from "@/lib/plans";
 
 /** Hydrated workspace bootstrap for /manage, /pos and /pos/kitchen. */
 export async function GET(request: Request) {
@@ -20,6 +21,7 @@ export async function GET(request: Request) {
       permissions: tenant.permissions,
       employeeId: tenant.employeeId,
       plan: "pro",
+      subscriptionStatus: "Trial",
       onboardingRequired: false,
       onboardingCompleted: true,
     });
@@ -35,7 +37,8 @@ export async function GET(request: Request) {
       isPlatformAdmin: tenant.isPlatformAdmin,
       permissions: tenant.permissions,
       employeeId: tenant.employeeId,
-      plan: tenantRow?.plan ?? "starter",
+      plan: normalizePlanId(tenantRow?.plan),
+      subscriptionStatus: "Trial",
       onboardingRequired: true,
       onboardingCompleted: false,
       tenant: tenantRow ? { name: tenantRow.name, plan: tenantRow.plan, trialEndsAt: tenantRow.trialEndsAt } : null,
@@ -80,6 +83,9 @@ export async function GET(request: Request) {
 
   const locationNames = new Map(locationRows.map((location) => [location.id, location.name]));
   const positionTitles = new Map(positionRows.map((position) => [position.id, position.title]));
+  // `trialEndsAt` is only set while a store is trialing; paid plans clear it
+  // (see `applyPaidPlan`), so a null value means the store is on a paid plan.
+  const subscriptionStatus: "Trial" | "Paid" = tenantRow?.trialEndsAt ? "Trial" : "Paid";
   const payload: BootstrapResponse = {
     mode: hasDatabase() ? "postgres" : "local",
     tenantId: tenant.tenantId,
@@ -87,9 +93,12 @@ export async function GET(request: Request) {
     isPlatformAdmin: tenant.isPlatformAdmin,
     permissions: tenant.permissions,
     employeeId: tenant.employeeId,
-    plan: tenantRow?.plan ?? "pro",
+    plan: normalizePlanId(tenantRow?.plan),
+    subscriptionStatus,
     onboardingCompleted: true,
-    tenant: tenantRow ? { name: tenantRow.name, plan: tenantRow.plan, trialEndsAt: tenantRow.trialEndsAt } : null,
+    tenant: tenantRow
+      ? { name: tenantRow.name, plan: normalizePlanId(tenantRow.plan), trialEndsAt: tenantRow.trialEndsAt }
+      : null,
     settings: settings[0]
       ? {
           general: settings[0].general,
