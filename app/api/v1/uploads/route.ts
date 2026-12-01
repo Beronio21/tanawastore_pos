@@ -7,12 +7,16 @@ import {
   uploadToR2,
   type UploadFolder,
 } from "@/lib/r2";
+import { assertSameTenant, CrossTenantAccessError, type SystemRole } from "@/lib/auth-roles";
 import { REGISTER_COOKIE, cookieFromRequest, getRequestTenantContext } from "@/lib/tenant";
 
 /** POST /api/v1/uploads — multipart `file` + `folder`. */
 export async function POST(request: Request) {
   const tenant = await getRequestTenantContext(cookieFromRequest(request, REGISTER_COOKIE));
   if (!tenant) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+  if (tenant.membershipStatus === "suspended" || tenant.tenantStatus === "suspended") {
+    return NextResponse.json({ error: "This store or account is suspended" }, { status: 403 });
+  }
 
   let form: FormData;
   try {
@@ -34,6 +38,22 @@ export async function POST(request: Request) {
   }
   if (file.size > MAX_UPLOAD_BYTES) {
     return NextResponse.json({ error: "Images must be 5 MB or smaller" }, { status: 413 });
+  }
+
+  try {
+    assertSameTenant(tenant.tenantId, form.get("tenantId"));
+  } catch (error) {
+    if (error instanceof CrossTenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
+    throw error;
+  }
+
+  const requiredPermission =
+    folder === "products" ? "canEditMenu" : folder === "logos" ? "canEditSettings" : "canManageInventory";
+  const role = tenant.role as SystemRole;
+  if (role === "employee" && !tenant.permissions[requiredPermission]) {
+    return NextResponse.json({ error: `Permission denied: ${requiredPermission}` }, { status: 403 });
   }
 
   const body = await file.arrayBuffer();

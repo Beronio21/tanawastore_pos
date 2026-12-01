@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
+import { assertSameTenant, CrossTenantAccessError } from "@/lib/auth-roles";
 import {
   REGISTER_COOKIE,
   cookieFromRequest,
@@ -9,7 +10,28 @@ import {
 } from "@/lib/tenant";
 import type { QueuedMutation, ReceiptMutationPayload } from "@/lib/offline-sync";
 
-type SyncBody = { mutations?: QueuedMutation[] };
+type SyncBody = { mutations?: QueuedMutation[]; tenantId?: string; overridePin?: string };
+
+/** Owner/manager PIN override for refunds by staff without canRefundOrders. */
+async function refundOverrideAllowed(tenantId: string, pin: string | undefined): Promise<boolean> {
+  if (!pin || !/^\d{4}$/.test(pin)) return false;
+  const db = getDb();
+  if (!db) return false;
+  const [employee] = await db
+    .select()
+    .from(schema.employees)
+    .where(and(eq(schema.employees.tenantId, tenantId), eq(schema.employees.pin, pin)))
+    .limit(1);
+  if (!employee || employee.status === "suspended") return false;
+  if (employee.role === "tenant_owner") return true;
+  if (!employee.positionId) return false;
+  const [position] = await db
+    .select()
+    .from(schema.positions)
+    .where(and(eq(schema.positions.tenantId, tenantId), eq(schema.positions.id, employee.positionId)))
+    .limit(1);
+  return position?.permissions?.canRefundOrders === true;
+}
 
 /** Idempotent batch sync for offline/online POS receipt mutations. */
 export async function POST(request: Request) {
@@ -23,7 +45,31 @@ export async function POST(request: Request) {
   const tenant = await getRequestTenantContext(cookieFromRequest(request, REGISTER_COOKIE));
   if (!tenant) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
 
+  try {
+    assertSameTenant(tenant.tenantId, body.tenantId);
+  } catch (error) {
+    if (error instanceof CrossTenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
+    throw error;
+  }
+  if (tenant.membershipStatus === "suspended" || tenant.tenantStatus === "suspended") {
+    return NextResponse.json({ error: "This store or account is suspended" }, { status: 403 });
+  }
+
   const mutations = (body.mutations ?? []).filter((mutation) => mutation?.clientMutationId);
+
+  const wantsRefund = mutations.some(
+    (mutation) =>
+      mutation.type === "refund" ||
+      (mutation.payload as Record<string, unknown> | undefined)?.status === "refunded",
+  );
+  if (wantsRefund && tenant.role === "employee" && !tenant.permissions.canRefundOrders) {
+    const override = await refundOverrideAllowed(tenant.tenantId, body.overridePin);
+    if (!override) {
+      return NextResponse.json({ error: "Refund requires canRefundOrders or a manager PIN" }, { status: 403 });
+    }
+  }
   if (mutations.length === 0) {
     return NextResponse.json({ accepted: [], skipped: [], mode: "local" });
   }

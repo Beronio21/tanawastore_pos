@@ -19,6 +19,10 @@ import {
 } from "drizzle-orm/pg-core";
 
 export type TenantPlan = "starter" | "pro" | "enterprise";
+export type TenantStatus = "active" | "suspended";
+export type MembershipRole = "tenant_owner" | "employee";
+export type MembershipStatus = "active" | "invited" | "suspended";
+export type EmployeeStatus = "active" | "suspended";
 
 export type TenantSettingsPayload = Record<string, unknown>;
 
@@ -58,6 +62,8 @@ export const tenants = pgTable(
     timezone: text("timezone").notNull().default("(+08:00) — Asia/Manila"),
     onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
     plan: text("plan").$type<TenantPlan>().notNull().default("pro"),
+    /** Admin console can suspend a store without deleting its data. */
+    status: text("status").$type<TenantStatus>().notNull().default("active"),
     trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -121,6 +127,11 @@ export const employees = pgTable(
     tenantId: text("tenant_id").notNull(),
     clerkUserId: text("clerk_user_id"),
     name: text("name").notNull(),
+    /** Optional console login email; PIN-only register staff may omit it. */
+    email: text("email"),
+    /** Mirrors the tenant membership role for PIN/console gating. */
+    role: text("role").$type<MembershipRole>().notNull().default("employee"),
+    status: text("status").$type<EmployeeStatus>().notNull().default("active"),
     pin: text("pin").notNull().default("0000"),
     positionId: text("position_id"),
     hourlyRate: numeric("hourly_rate", { precision: 12, scale: 2 }),
@@ -128,7 +139,34 @@ export const employees = pgTable(
     monthlySalary: numeric("monthly_salary", { precision: 12, scale: 2 }),
     commissionRules: jsonb("commission_rules").$type<Record<string, unknown>>().notNull().default({}),
   },
-  (table) => [index("employees_tenant_idx").on(table.tenantId)],
+  (table) => [
+    index("employees_tenant_idx").on(table.tenantId),
+    index("employees_email_idx").on(table.email),
+  ],
+);
+
+/**
+ * One row per user ↔ tenant binding. Invited employees have a null `userId`
+ * until their first sign-in, when the email claim claims the invitation.
+ */
+export const tenantMemberships = pgTable(
+  "tenant_memberships",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    userId: text("user_id"),
+    email: text("email").notNull(),
+    role: text("role").$type<MembershipRole>().notNull().default("employee"),
+    employeeId: text("employee_id"),
+    status: text("status").$type<MembershipStatus>().notNull().default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("tenant_memberships_tenant_idx").on(table.tenantId),
+    index("tenant_memberships_user_idx").on(table.userId),
+    index("tenant_memberships_email_idx").on(table.email),
+    uniqueIndex("tenant_memberships_tenant_email_idx").on(table.tenantId, table.email),
+  ],
 );
 
 export const categories = pgTable(
@@ -345,6 +383,30 @@ export const invoices = pgTable(
   ],
 );
 
+export type AdminAuditAction =
+  | "tenant.create"
+  | "tenant.update"
+  | "tenant.delete"
+  | "owner.create"
+  | "owner.update"
+  | "owner.delete";
+
+/** Immutable trail of every platform-admin mutation. */
+export const adminAuditLogs = pgTable(
+  "admin_audit_logs",
+  {
+    id: text("id").primaryKey(),
+    actorUserId: text("actor_user_id").notNull(),
+    actorEmail: text("actor_email").notNull(),
+    action: text("action").$type<AdminAuditAction>().notNull(),
+    targetTenantId: text("target_tenant_id"),
+    targetEmail: text("target_email"),
+    details: jsonb("details").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("admin_audit_logs_created_idx").on(table.createdAt)],
+);
+
 export const tenantSettings = pgTable("tenant_settings", {
   tenantId: text("tenant_id").primaryKey(),
   general: jsonb("general").$type<TenantGeneralSettings>().notNull().default({}),
@@ -356,9 +418,11 @@ export const tenantSettings = pgTable("tenant_settings", {
 });
 
 export type Tenant = typeof tenants.$inferSelect;
+export type TenantMembershipRow = typeof tenantMemberships.$inferSelect;
 export type NewTenant = typeof tenants.$inferInsert;
 export type LocationRow = typeof locations.$inferSelect;
 export type RegisterRow = typeof registers.$inferSelect;
 export type ReceiptRow = typeof receipts.$inferSelect;
 export type KitchenTicketRow = typeof kitchenTickets.$inferSelect;
 export type InvoiceRow = typeof invoices.$inferSelect;
+export type AdminAuditLogRow = typeof adminAuditLogs.$inferSelect;

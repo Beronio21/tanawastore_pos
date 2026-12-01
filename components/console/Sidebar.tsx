@@ -6,6 +6,7 @@ import { useState } from "react";
 import {
   ChevronDown,
   ChevronsLeft,
+  ShieldCheck,
   ChevronsRight,
   ExternalLink,
   Lock,
@@ -15,10 +16,17 @@ import {
   Sun,
   X,
 } from "lucide-react";
-import { OrganizationSwitcher, UserButton } from "@clerk/nextjs";
+import { UserButton } from "@clerk/nextjs";
 import { usePosStore } from "@/lib/pos-store";
-import { filterNavSections } from "@/lib/rbac";
+import { filterNavSectionsByPermissions } from "@/lib/rbac";
+import { roleBadgeLabel, useSession } from "@/lib/session-context";
 import { NAV_SECTIONS } from "./nav";
+
+function rolePillClass(role: string): string {
+  if (role === "Admin") return "bg-violet-500/15 text-violet-600 dark:text-violet-300";
+  if (role === "Owner") return "bg-amber-500/15 text-amber-700 dark:text-amber-300";
+  return "bg-[#1A73E8]/10 text-[#1A73E8] dark:text-[#7EB3F5]";
+}
 
 function remainingSteps(onboarding: { createdItem: boolean; madeSale: boolean; viewedReports: boolean }) {
   return 3 - Number(onboarding.createdItem) - Number(onboarding.madeSale) - Number(onboarding.viewedReports);
@@ -52,12 +60,13 @@ function SidebarBody({ collapsed, onNavigate }: { collapsed: boolean; onNavigate
   const pathname = usePathname();
   const router = useRouter();
   const { state, actions } = usePosStore();
+  const session = useSession();
   const remaining = remainingSteps(state.onboarding);
   const isTabletsRoute = pathname.startsWith("/manage/access/tablets") || pathname.startsWith("/manage/access/pos");
   const dark = state.theme === "dark";
-  const activeEmployee = state.employees.find((entry) => entry.id === state.currentStaffId) ?? state.employees[0];
-  const activePosition = state.positions.find((entry) => entry.title === activeEmployee?.position) ?? null;
-  const visibleSections = filterNavSections(NAV_SECTIONS, activePosition);
+  const visibleSections = filterNavSectionsByPermissions(NAV_SECTIONS, session.role, session.permissions);
+  const storeName = session.tenantName || state.settings.companyName || "TanAwa";
+  const badge = roleBadgeLabel(session);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [syncedPathname, setSyncedPathname] = useState(pathname);
 
@@ -111,18 +120,24 @@ function SidebarBody({ collapsed, onNavigate }: { collapsed: boolean; onNavigate
 
       {!collapsed && (
         <div className="shrink-0 border-b border-[#E5E8EC] px-2 py-2 dark:border-[#33373E]">
-          <OrganizationSwitcher
-            hidePersonal={false}
-            afterSelectOrganizationUrl="/manage/welcome"
-            afterSelectPersonalUrl="/manage/welcome"
-            appearance={{
-              elements: {
-                rootBox: "w-full",
-                organizationSwitcherTrigger:
-                  "w-full justify-between rounded-md border border-[#E5E8EC] bg-white px-2 py-1.5 text-[12px] dark:border-[#33373E] dark:bg-[#24272C]",
-              },
-            }}
-          />
+          <div
+            aria-label={`Active store: ${storeName}`}
+            className="rounded-md border border-[#E5E8EC] bg-white px-2.5 py-1.5 dark:border-[#33373E] dark:bg-[#24272C]"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="min-w-0 truncate text-[12px] font-semibold text-[#1F2328] dark:text-white">
+                {storeName}
+              </span>
+              <span
+                className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${rolePillClass(badge)}`}
+              >
+                {badge}
+              </span>
+            </div>
+            <span className="mt-0.5 block truncate text-[10px] text-slate-500 dark:text-slate-400">
+              {session.role === "employee" ? "Employee access" : session.role === "admin" ? "Platform operator" : "Store owner"}
+            </span>
+          </div>
         </div>
       )}
 
@@ -262,10 +277,23 @@ export function Sidebar({
   const [profileOpen, setProfileOpen] = useState(false);
   const collapsed = state.sidebarCollapsed;
   const dark = state.theme === "dark";
+  const session = useSession();
   const employee = state.employees.find((entry) => entry.id === state.currentStaffId) ?? state.employees[0];
 
   const footer = (
     <div className="relative shrink-0 border-t border-[#E5E8EC] p-2 dark:border-[#33373E]">
+      {session.isPlatformAdmin && (
+        <Link
+          href="/admin"
+          title="Switch to Platform Admin console"
+          className={`mb-1.5 flex w-full items-center gap-2 rounded-md bg-violet-600 px-2 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-violet-700 ${
+            collapsed ? "justify-center" : ""
+          }`}
+        >
+          <ShieldCheck className="h-4 w-4 shrink-0" />
+          {!collapsed && <span>Platform Admin</span>}
+        </Link>
+      )}
       {profileOpen && (
         <div className="absolute bottom-12 left-2 right-2 z-50 space-y-1 rounded-xl border border-slate-200 bg-white p-1.5 text-xs text-slate-800 shadow-xl dark:border-[#33373E] dark:bg-[#2C3036] dark:text-white">
           <button
@@ -333,7 +361,7 @@ export function Sidebar({
           {!collapsed && (
             <>
               <span className="flex-1 truncate text-xs font-medium text-slate-700 dark:text-slate-300">
-                {employee?.name ?? "Staff"}
+                {session.employeeName ?? employee?.name ?? "Staff"}
               </span>
               <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-60" />
             </>

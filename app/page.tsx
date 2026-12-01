@@ -3,12 +3,27 @@ import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
+import { getServerTenantContext } from "@/lib/tenant";
 
 async function HomeSignIn() {
   const { userId } = await auth();
-  if (userId) redirect("/manage/dash/stat");
+  if (userId) {
+    const context = await getServerTenantContext();
+    // Platform admins always land in the operator console first, even when they
+    // also own a store; tenant users go to their console and new users onboard.
+    if (context.isPlatformAdmin) redirect("/admin");
+    if (!context.membershipStatus && !context.tenantName) redirect("/onboarding");
+    redirect("/manage/dash/stat");
+  }
 
-  return <SignIn routing="hash" signUpUrl="/sign-up" fallbackRedirectUrl="/manage/dash/stat" />;
+  return (
+    <SignIn
+      routing="hash"
+      signUpUrl="/sign-up"
+      fallbackRedirectUrl="/"
+      forceRedirectUrl="/"
+    />
+  );
 }
 
 export default function Home() {

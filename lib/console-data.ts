@@ -46,8 +46,14 @@ export type Employee = {
   initials: string;
   phone: string;
   login: string;
+  /** Console login email; optional for PIN-only register staff. */
+  email?: string;
   pin: string;
   position: string;
+  /** Tenant membership role for this staff account. */
+  role?: "tenant_owner" | "employee";
+  /** Suspended employees cannot unlock the POS or use the console. */
+  status?: "active" | "suspended";
   dotColor: string;
   lastLogin: string;
   hourlyRate?: number;

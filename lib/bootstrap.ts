@@ -19,6 +19,7 @@ import {
   type StockItem,
   type StockMovement,
 } from "./console-data";
+import type { PermissionSet } from "./rbac";
 import { tenantStorageKeys } from "./tenant-keys";
 import { applyReceiptMutation, readQueue } from "./offline-sync";
 
@@ -29,6 +30,9 @@ export type BootstrapResponse = {
   mode: "local" | "postgres";
   tenantId: string;
   role?: string;
+  isPlatformAdmin?: boolean;
+  permissions?: PermissionSet;
+  employeeId?: string | null;
   plan?: ConsoleState["plan"];
   onboardingRequired?: boolean;
   onboardingCompleted?: boolean;
@@ -43,7 +47,16 @@ export type BootstrapResponse = {
   locations?: { id: string; name: string; address: string; registerLogin: string | null }[];
   registers?: { id: string; title: string; locationId: string; login: string; locationName?: string }[];
   positions?: { id: string; title: string; permissions?: Record<string, unknown> }[];
-  employees?: { id: string; name: string; pin: string; positionId: string | null; positionTitle?: string | null }[];
+  employees?: {
+    id: string;
+    name: string;
+    email?: string | null;
+    role?: "tenant_owner" | "employee";
+    status?: "active" | "suspended";
+    pin: string;
+    positionId: string | null;
+    positionTitle?: string | null;
+  }[];
   categories?: { id: string; name: string; type: "product" | "ingredient" }[];
   catalogItems?: {
     id: string;
@@ -259,6 +272,9 @@ export function applyBootstrap(base: ConsoleState, payload: BootstrapResponse): 
       initials: employee.name.split(/\s+/).map((part) => part[0] ?? "").join("").slice(0, 2).toUpperCase(),
       phone: "",
       login: employee.name.toLowerCase().replace(/[^a-z0-9]+/g, "."),
+      email: employee.email ?? undefined,
+      role: employee.role ?? "employee",
+      status: employee.status ?? "active",
       pin: employee.pin,
       position: employee.positionTitle ?? payload.positions?.find((position) => position.id === employee.positionId)?.title ?? "Cashier",
       dotColor: "#1A73E8",

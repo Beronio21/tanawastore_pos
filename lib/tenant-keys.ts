@@ -16,8 +16,14 @@ export type RegisterSession = {
 export const REGISTER_COOKIE = "tanawa_register_session";
 export const ONBOARDING_COOKIE = "tanawa_onboarding";
 
-export function resolveTenantId(userId: string | null, orgId: string | null): string {
-  if (orgId) return orgId;
+/**
+ * Strict single-tenant id. Clerk organization switching is deliberately not
+ * consulted: a signed-in user always maps to their personal workspace unless
+ * the server resolves a `tenant_memberships` row to an employer's id.
+ */
+export function resolveTenantId(userId: string | null, orgId?: string | null): string {
+  // Intentionally ignored: Clerk organization switching never selects a tenant.
+  void orgId;
   if (userId) return `personal_${userId}`;
   return "personal_demo";
 }

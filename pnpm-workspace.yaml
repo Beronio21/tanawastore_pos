@@ -1,5 +1,5 @@
 allowBuilds:
-  esbuild: set this to true or false
+  esbuild: true
 minimumReleaseAgeExclude:
   - lucide-react@1.78.0
   - '@clerk/backend@3.33.1'

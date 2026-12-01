@@ -119,9 +119,37 @@ type NewEmployee = {
   name: string;
   phone?: string;
   login?: string;
+  email?: string;
   position: string;
+  role?: "tenant_owner" | "employee";
+  status?: "active" | "suspended";
   pin: string;
 };
+
+/**
+ * Best-effort membership persistence for Access → Employees. The local store
+ * stays authoritative offline; the server upserts `employees` +
+ * `tenant_memberships` when a database is configured.
+ */
+function persistEmployeeMembership(input: {
+  id: string;
+  name: string;
+  email?: string;
+  login?: string;
+  position: string;
+  role?: "tenant_owner" | "employee";
+  status?: "active" | "suspended";
+  pin: string;
+}) {
+  if (typeof fetch !== "function") return;
+  void fetch("/api/v1/access/members", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  }).catch(() => {
+    // Offline/local mode: the queued local state syncs on reconnect.
+  });
+}
 
 type NewFinanceTx = {
   type: "income" | "expense";
@@ -708,7 +736,9 @@ export function PosStoreProvider({
       lockPosTerminal: () => update((draft) => { draft.posLocked = true; }),
 
       unlockPosWithPin: (pin) => {
-        const employee = stateRef.current.employees.find((entry) => entry.pin === pin);
+        const employee = stateRef.current.employees.find(
+          (entry) => entry.pin === pin && entry.status !== "suspended",
+        );
         if (!employee) return false;
         update((draft) => {
           draft.currentStaffId = employee.id;
@@ -2159,12 +2189,17 @@ export function PosStoreProvider({
         showToast(`Customer "${name}" updated!`, "success");
       },
 
-      createEmployee: ({ name, phone = "", login, position, pin }) => {
+      createEmployee: ({ name, phone = "", login, email, position, role = "employee", status = "active", pin }) => {
         const cleanName = name.trim();
         if (!cleanName || !/^\d{4}$/.test(pin)) {
           showToast("Enter an employee name and a valid 4-digit PIN.", "info");
           return;
         }
+        if (stateRef.current.employees.some((entry) => entry.pin === pin)) {
+          showToast("That 4-digit PIN is already used by another employee.", "info");
+          return;
+        }
+        const employeeId = uid("emp");
         update((draft) => {
           const initials = cleanName
             .split(" ")
@@ -2173,19 +2208,23 @@ export function PosStoreProvider({
             .slice(0, 2)
             .toUpperCase();
           const employee: Employee = {
-            id: uid("emp"),
+            id: employeeId,
             name: cleanName,
             initials,
             phone,
             login: login?.trim() || `${cleanName.toLowerCase().replace(/\s+/g, ".")}@tanawa.ph`,
+            email: email?.trim().toLowerCase() || undefined,
             pin,
             position,
-            dotColor: position === "Owner" ? "#D946EF" : "#1A73E8",
+            role,
+            status,
+            dotColor: role === "tenant_owner" ? "#D946EF" : "#1A73E8",
             lastLogin: "Just now",
             hourlyRate: 120,
           };
           draft.employees.push(employee);
         });
+        persistEmployeeMembership({ id: employeeId, name: cleanName, email, login, position, role, status, pin });
         showToast(`Employee "${cleanName}" added.`, "success");
       },
 
@@ -2194,6 +2233,10 @@ export function PosStoreProvider({
         if (!name || !/^\d{4}$/.test(input.pin)) return;
         const existing = stateRef.current.employees.find((employee) => employee.id === id);
         if (!existing) return;
+        if (stateRef.current.employees.some((entry) => entry.id !== id && entry.pin === input.pin)) {
+          showToast("That 4-digit PIN is already used by another employee.", "info");
+          return;
+        }
         update((draft) => {
           const employee = draft.employees.find((entry) => entry.id === id);
           if (!employee) return;
@@ -2201,13 +2244,17 @@ export function PosStoreProvider({
           employee.initials = name.split(" ").map((word) => word[0]).join("").slice(0, 2).toUpperCase();
           employee.phone = input.phone?.trim() ?? "";
           employee.login = input.login?.trim() ?? "";
+          employee.email = input.email?.trim().toLowerCase() || undefined;
           employee.pin = input.pin;
           employee.position = input.position;
-          employee.dotColor = input.position === "Owner" ? "#D946EF" : "#1A73E8";
+          employee.role = input.role ?? employee.role ?? "employee";
+          employee.status = input.status ?? employee.status ?? "active";
+          employee.dotColor = employee.role === "tenant_owner" ? "#D946EF" : "#1A73E8";
           draft.userSessions.forEach((session) => {
             if (session.employeeId === id) session.user = name;
           });
         });
+        persistEmployeeMembership({ id, name, email: input.email, login: input.login, position: input.position, role: input.role, status: input.status, pin: input.pin });
         showToast(`Employee "${name}" updated.`, "success");
       },
 

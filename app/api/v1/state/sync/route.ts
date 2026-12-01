@@ -2,9 +2,15 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { TenantPlan } from "@/db/schema";
+import {
+  assertSameTenant,
+  CrossTenantAccessError,
+  permissionForStateSlice,
+} from "@/lib/auth-roles";
 import { REGISTER_COOKIE, cookieFromRequest, getRequestTenantContext } from "@/lib/tenant";
 
 type StateSyncBody = {
+  tenantId?: string;
   general?: Record<string, unknown>;
   delivery?: Record<string, unknown>;
   security?: Record<string, unknown>;
@@ -25,6 +31,30 @@ export async function POST(request: Request) {
 
   const tenant = await getRequestTenantContext(cookieFromRequest(request, REGISTER_COOKIE));
   if (!tenant) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+
+  try {
+    assertSameTenant(tenant.tenantId, body.tenantId);
+  } catch (error) {
+    if (error instanceof CrossTenantAccessError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
+    throw error;
+  }
+  if (tenant.membershipStatus === "suspended" || tenant.tenantStatus === "suspended") {
+    return NextResponse.json({ error: "This store or account is suspended" }, { status: 403 });
+  }
+
+  const slices = ["general", "delivery", "security", "receipt", "loyalty"] as const;
+  for (const slice of slices) {
+    if (!body[slice]) continue;
+    const permission = permissionForStateSlice(slice);
+    if (tenant.role === "employee" && permission && !tenant.permissions[permission]) {
+      return NextResponse.json({ error: `Permission denied: ${permission}` }, { status: 403 });
+    }
+  }
+  if ((body.plan || body.onboardingCompleted !== undefined) && tenant.role === "employee") {
+    return NextResponse.json({ error: "Only the store owner can change the subscription" }, { status: 403 });
+  }
 
   const db = getDb();
   if (!db) {

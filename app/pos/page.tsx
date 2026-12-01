@@ -12,6 +12,7 @@ import { KitchenBoard } from "@/components/pos/KitchenBoard";
 import { calcOrderTotals, FLOOR_TABLES, floorTableName, getActivePromotions, getExcludedMenuItemIds, posPricingRules, type AdminPasswordRule, type ConsoleState, type PaymentMethod, type PaymentMethodConfig, type Promotion } from "@/lib/console-data";
 import { formatMoney, formatQty, formatTimestamp } from "@/lib/format";
 import { hasPermission } from "@/lib/rbac";
+import { useSession } from "@/lib/session-context";
 import { maxCashBack as maxCashBackAmount } from "@/lib/business-math";
 import { ThermalReceiptModal } from "@/components/console/Modals";
 
@@ -45,6 +46,7 @@ function methodButtonClass(method: PaymentMethodConfig): string {
 
 export default function PosPage() {
   const { state, actions } = usePosStore();
+  const session = useSession();
   const [mode, setMode] = useState<Mode>("register");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
@@ -225,6 +227,10 @@ export default function PosPage() {
     actions.showToast("Check sent to printer.", "success");
   };
 
+  if (session.tenantStatus === "suspended") {
+    return <PosSuspendedScreen />;
+  }
+
   if (state.posLocked) {
     return <PinLockScreen />;
   }
@@ -243,6 +249,24 @@ export default function PosPage() {
     {promotionsOpen && <PromotionsModal orderId={order.id} onClose={() => setPromotionsOpen(false)} />}
     {adminPrompt && <AdminPasswordModal reason={adminPrompt.reason} value={adminPasswordInput} onChange={setAdminPasswordInput} onCancel={() => setAdminPrompt(null)} onSubmit={() => { if (actions.verifyAdminPassword(adminPasswordInput)) { const run = adminPrompt.run; setAdminPrompt(null); run(); } }} />}
   </div>;
+}
+
+/** A suspended store cannot open the register or sync queued sales. */
+function PosSuspendedScreen() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#17191C] p-6 text-white">
+      <div className="max-w-md rounded-2xl border border-rose-500/40 bg-rose-950/30 p-6 text-center">
+        <h1 className="text-lg font-bold">Store suspended</h1>
+        <p className="mt-2 text-sm text-rose-100/80">
+          This register and its store have been suspended by platform support. Sales sync and console edits are
+          blocked until the subscription is restored.
+        </p>
+        <Link href="/manage/dash/stat" className="mt-4 inline-block rounded-lg bg-white/10 px-4 py-2 text-xs font-bold">
+          Back to console
+        </Link>
+      </div>
+    </div>
+  );
 }
 
 function SyncPill({ state }: { state: ConsoleState }) {

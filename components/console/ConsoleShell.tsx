@@ -11,14 +11,24 @@ import { SupportWidget } from "./SupportWidget";
 import { ConsoleModals } from "./Modals";
 import { SyncStatusPill } from "./SyncStatusPill";
 import { pageTitleForPath } from "./nav";
+import { useSession } from "@/lib/session-context";
 
 /** Poster management console shell: banner, sidebar, mobile header, content. */
 export function ConsoleShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const session = useSession();
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-[#1F2328] dark:bg-[#24272C] dark:text-[#E6E8EC]">
       <TopTrialBanner />
+      {session.tenantStatus === "suspended" && (
+        <div
+          role="alert"
+          className="sticky top-8 z-30 border-b border-rose-700/40 bg-rose-600 px-4 py-2 text-center text-xs font-semibold text-white"
+        >
+          This store is suspended. Console edits and state sync are blocked until platform support reactivates it.
+        </div>
+      )}
       <div className="relative flex min-h-[calc(100vh-32px)] items-start">
         <Suspense fallback={<aside className="hidden w-14 shrink-0 lg:block" />}>
           <Sidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} />

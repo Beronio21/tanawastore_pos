@@ -84,3 +84,38 @@ export function filterNavSections<T extends { id: string }>(
 ): T[] {
   return sections.filter((section) => canSeeSection(position, section.id));
 }
+
+/** Section visibility driven by the server-resolved role + permission flags. */
+export function canSeeSectionWithPermissions(
+  role: "admin" | "tenant_owner" | "employee",
+  permissions: PermissionSet,
+  sectionId: string,
+): boolean {
+  if (role === "admin" || role === "tenant_owner") return true;
+  switch (sectionId) {
+    case "reports":
+      return permissions.canViewReports;
+    case "finances":
+      return permissions.canViewFinances;
+    case "menu":
+      return permissions.canEditMenu;
+    case "calculations":
+      return permissions.canManageInventory;
+    case "marketing":
+      return permissions.canManageMarketing;
+    case "access":
+      return permissions.canManageAccess;
+    case "settings":
+      return permissions.canEditSettings;
+    default:
+      return true;
+  }
+}
+
+export function filterNavSectionsByPermissions<T extends { id: string }>(
+  sections: T[],
+  role: "admin" | "tenant_owner" | "employee",
+  permissions: PermissionSet,
+): T[] {
+  return sections.filter((section) => canSeeSectionWithPermissions(role, permissions, section.id));
+}

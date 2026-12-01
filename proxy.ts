@@ -1,5 +1,6 @@
 import { clerkMiddleware } from "@clerk/nextjs/server";
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
+import { isPlatformAdminUser, roleFromClaims } from "@/lib/auth-roles";
 
 // Keep middleware free of node:crypto by inlining the cookie names.
 const ONBOARDING_COOKIE = "tanawa_onboarding";
@@ -11,13 +12,15 @@ const REGISTER_COOKIE = "tanawa_register_session";
 const E2E_TEST_MODE =
   process.env.E2E_TEST_MODE === "1" && process.env.NODE_ENV !== "production";
 
-/** Routes that require a signed-in Clerk session: the console and the POS terminal. */
+/** Routes that require a signed-in Clerk session: console, POS and platform admin. */
 function isProtectedPath(pathname: string) {
   return (
     pathname === "/manage" ||
     pathname.startsWith("/manage/") ||
     pathname === "/pos" ||
-    pathname.startsWith("/pos/")
+    pathname.startsWith("/pos/") ||
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/")
   );
 }
 
@@ -43,6 +46,19 @@ const clerk = clerkMiddleware(async (auth, req) => {
 
   // Billing webhooks are public but verified by their signature inside the route.
   if (pathname === "/api/webhooks/billing") return NextResponse.next();
+
+  // Signed-in platform admins skip the root sign-in page and land in /admin.
+  // Detection here is claims/env-only so middleware stays free of Clerk API calls.
+  if (pathname === "/" && !E2E_TEST_MODE) {
+    const { userId, sessionClaims } = await auth();
+    if (userId) {
+      const claims = sessionClaims as Record<string, unknown> | null | undefined;
+      const email = typeof claims?.email === "string" ? claims.email : null;
+      if (isPlatformAdminUser(userId, roleFromClaims(claims), email)) {
+        return NextResponse.redirect(new URL("/admin", req.url));
+      }
+    }
+  }
   // Onboarding launch endpoint is reachable with a fresh Clerk session.
   if (pathname.startsWith("/api/v1/onboarding")) return NextResponse.next();
   if (pathname === "/onboarding" || pathname.startsWith("/onboarding/")) {

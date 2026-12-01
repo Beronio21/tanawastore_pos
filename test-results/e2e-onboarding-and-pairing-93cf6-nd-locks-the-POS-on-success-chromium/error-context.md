@@ -12,37 +12,44 @@
 # Error details
 
 ```
-Error: expect(locator).toBeVisible() failed
-
-Locator: getByText('Invalid register login or password')
-Expected: visible
-Timeout: 15000ms
-Error: element(s) not found
-
-Call log:
-  - Expect "toBeVisible" getByText('Invalid register login or password') with timeout 15000ms
-  - waiting for getByText('Invalid register login or password')
-
+Test timeout of 300000ms exceeded.
 ```
 
+```
+Error: page.waitForURL: Test timeout of 300000ms exceeded.
+=========================== logs ===========================
+waiting for navigation until "load"
+============================================================
+```
+
+# Page snapshot
+
 ```yaml
-- heading "Pair this register" [level=1]
-- paragraph: Enter the tablet credentials from Access → Tablets.
-- text: Register login
-- textbox "Register login":
-  - /placeholder: tanawa
-  - text: tanawa
-- text: Register password
-- textbox "Register password":
-  - /placeholder: 8-character password
-  - text: wrongpass
-- alert: Pairing failed. Check the register credentials.
-- button "Pair register"
-- paragraph: The tablet opens the POS locked on the 4-digit staff PIN screen.
-- link "Back to POS":
-  - /url: /pos
-- text: TanAwa POS
-- alert
+- generic [active] [ref=e1]:
+  - generic [ref=e3]:
+    - generic [ref=e9]:
+      - heading "Pair this register" [level=1] [ref=e10]
+      - paragraph [ref=e11]: Enter the tablet credentials from Access → Tablets.
+    - generic [ref=e12]:
+      - generic [ref=e13]:
+        - generic [ref=e14]: Register login
+        - textbox "Register login" [ref=e15]:
+          - /placeholder: tanawa
+          - text: tanawa
+      - generic [ref=e16]:
+        - generic [ref=e17]: Register password
+        - textbox "Register password" [ref=e18]:
+          - /placeholder: 8-character password
+          - text: m8hezbkf
+      - alert [ref=e19]: Invalid register login or password
+      - button "Pair register" [ref=e20] [cursor=pointer]
+      - paragraph [ref=e21]: The tablet opens the POS locked on the 4-digit staff PIN screen.
+    - generic [ref=e22]:
+      - link "Back to POS" [ref=e23] [cursor=pointer]:
+        - /url: /pos
+      - generic [ref=e26]: TanAwa POS
+  - button "Open Next.js Dev Tools" [ref=e34] [cursor=pointer]
+  - alert [ref=e38]
 ```
 
 # Test source
@@ -86,12 +93,12 @@ Call log:
   36 |   await page.getByPlaceholder("tanawa").fill("tanawa");
   37 |   await page.getByPlaceholder("8-character password").fill("wrongpass");
   38 |   await page.getByRole("button", { name: "Pair register" }).click();
-> 39 |   await expect(page.getByText("Invalid register login or password")).toBeVisible();
-     |                                                                      ^ Error: expect(locator).toBeVisible() failed
+  39 |   await expect(page.getByText("Invalid register login or password")).toBeVisible();
   40 | 
   41 |   await page.getByPlaceholder("8-character password").fill("m8hezbkf");
   42 |   await page.getByRole("button", { name: "Pair register" }).click();
-  43 |   await page.waitForURL(/\/pos(\?lock=1)?$/);
+> 43 |   await page.waitForURL(/\/pos(\?lock=1)?$/);
+     |              ^ Error: page.waitForURL: Test timeout of 300000ms exceeded.
   44 |   await expect(page.getByText("Point of Sale")).toBeVisible();
   45 |   await expect(page.getByText("Enter a staff PIN to unlock")).toBeVisible();
   46 | });

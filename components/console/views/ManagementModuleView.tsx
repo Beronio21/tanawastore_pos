@@ -10,6 +10,7 @@ import { datedFilename, exportToCsv } from "@/lib/export-utils";
 import { planForState, planLimit, withinPlanLimit } from "@/lib/billing-plans";
 import { PlanLimitDialog } from "../PlanLimitDialog";
 import { ImageUploadButton } from "../ImageUploadButton";
+import { useSession } from "@/lib/session-context";
 import { accountDisplayName, type AccessLevel, type ConsoleAccessArea, type Customer, type CustomerGroup, type Employee, type LoyaltySettings, type LoyaltyTransitionCondition, type PositionRole, type Promotion, type PromotionRewardType, type PromotionScope, type Register, type UserSession } from "@/lib/console-data";
 import { Card, EmptyState, FilterToolbar, PageHeader, ROW, TD, TH, Toggle } from "../ui";
 
@@ -1208,6 +1209,8 @@ function RegisterFormView({ registerId, initialRegister, basePath }: { registerI
 
 function EmployeesView() {
   const { state, actions } = usePosStore();
+  const session = useSession();
+  const canManage = session.role !== "employee" || session.permissions.canManageAccess;
   const [tab, setTab] = useState<"employees" | "invitations">("employees");
   const [search, setSearch] = useState("");
   const [positionFilter, setPositionFilter] = useState("");
@@ -1234,7 +1237,9 @@ function EmployeesView() {
         </div>
         <div className="flex items-center gap-2">
           <button type="button" aria-label="More employee actions" onClick={() => actions.showToast("Employee actions")} className="cursor-pointer rounded-md p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-[#33373E]"><MoreVertical className="h-4 w-4" /></button>
-          <button type="button" onClick={() => setEditingEmployee("new")} className="cursor-pointer rounded-md bg-[#0077FF] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#0067DF]">Add</button>
+          {canManage && (
+            <button type="button" onClick={() => setEditingEmployee("new")} className="cursor-pointer rounded-md bg-[#0077FF] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#0067DF]">Add</button>
+          )}
         </div>
       </div>
 
@@ -1253,7 +1258,7 @@ function EmployeesView() {
         <div className="overflow-x-auto border-y border-[#E5E8EC] dark:border-[#33373E]">
           <table className="w-full border-collapse text-left text-xs">
             <thead><tr>
-              <th className={TH}>Name ↑</th><th className={TH}>Phone number</th><th className={TH}>Login</th><th className={TH}>PIN</th><th className={TH}>Position</th><th className={TH}>Last login date</th><th className={`${TH} w-12 text-right`}> </th>
+              <th className={TH}>Name ↑</th><th className={TH}>Phone number</th><th className={TH}>Login</th><th className={TH}>PIN</th><th className={TH}>Role</th><th className={TH}>Position</th><th className={TH}>Status</th><th className={TH}>Last login date</th><th className={`${TH} w-12 text-right`}> </th>
             </tr></thead>
             <tbody>{employees.map((employee) => (
               <tr key={employee.id} className={ROW}>
@@ -1261,11 +1266,13 @@ function EmployeesView() {
                 <td className={TD}>{employee.phone || "—"}</td>
                 <td className={`${TD} max-w-56`}><span title={employee.login} className="block max-w-56 truncate">{employee.login}</span></td>
                 <td className={`${TD} font-mono`}>{employee.pin}</td>
+                <td className={TD}>{employee.role === "tenant_owner" ? "Owner" : "Employee"}</td>
                 <td className={TD}><span className="mr-2 inline-block h-2 w-2 rounded-full align-middle" style={{ backgroundColor: employee.dotColor.startsWith("#") ? employee.dotColor : "#1A73E8" }} />{employee.position}</td>
+                <td className={TD}>{employee.status === "suspended" ? "Suspended" : "Active"}</td>
                 <td className={TD}>{employee.lastLogin}</td>
-                <td className={`${TD} text-right`}><button type="button" aria-label={`Edit ${employee.name}`} onClick={() => setEditingEmployee(employee)} className="cursor-pointer text-[#1A73E8] hover:text-[#1557A0] dark:text-[#7EB3F5]">→</button></td>
+                <td className={`${TD} text-right`}>{canManage && <button type="button" aria-label={`Edit ${employee.name}`} onClick={() => setEditingEmployee(employee)} className="cursor-pointer text-[#1A73E8] hover:text-[#1557A0] dark:text-[#7EB3F5]">→</button>}</td>
               </tr>
-            ))}{employees.length === 0 && <tr><td colSpan={7} className={`${TD} py-10 text-center text-slate-500 dark:text-slate-400`}>No results found</td></tr>}</tbody>
+            ))}{employees.length === 0 && <tr><td colSpan={9} className={`${TD} py-10 text-center text-slate-500 dark:text-slate-400`}>No results found</td></tr>}</tbody>
           </table>
         </div>
       ) : (
@@ -1308,11 +1315,23 @@ function EmployeeFormModal({
   employee?: Employee;
   positions: PositionRole[];
   onClose: () => void;
-  onSave: (input: { name: string; phone: string; login: string; position: string; pin: string }) => void;
+  onSave: (input: {
+    name: string;
+    phone: string;
+    login: string;
+    email: string;
+    position: string;
+    role: "tenant_owner" | "employee";
+    status: "active" | "suspended";
+    pin: string;
+  }) => void;
 }) {
   const [name, setName] = useState(employee?.name ?? "");
   const [phone, setPhone] = useState(employee?.phone ?? "");
   const [login, setLogin] = useState(employee?.login ?? "");
+  const [email, setEmail] = useState(employee?.email ?? "");
+  const [role, setRole] = useState<"tenant_owner" | "employee">(employee?.role ?? "employee");
+  const [status, setStatus] = useState<"active" | "suspended">(employee?.status ?? "active");
   const [position, setPosition] = useState(employee?.position ?? positions[0]?.title ?? "Cashier");
   const [pin, setPin] = useState(employee?.pin ?? "");
   const fieldClass = "w-full rounded-md border border-[#3E434C] bg-[#1D2024] px-3 py-2 text-xs text-white focus:border-[#4EA1FF] focus:outline-none";
@@ -1327,17 +1346,22 @@ function EmployeeFormModal({
         </div>
         <form className="space-y-3.5 p-5 text-xs" onSubmit={(event) => {
           event.preventDefault();
-          onSave({ name: name.trim(), phone: phone.trim(), login: login.trim(), position, pin });
+          onSave({ name: name.trim(), phone: phone.trim(), login: login.trim(), email: email.trim().toLowerCase(), position, role, status, pin });
         }}>
-          <div><label className={labelClass}>Name</label><input required value={name} onChange={(event) => setName(event.target.value)} className={fieldClass} /></div>
+          <div><label htmlFor="employee-name" className={labelClass}>Full name</label><input id="employee-name" required value={name} onChange={(event) => setName(event.target.value)} className={fieldClass} /></div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className={labelClass}>Phone number</label><input value={phone} onChange={(event) => setPhone(event.target.value)} className={fieldClass} /></div>
-            <div><label className={labelClass}>Login</label><input required value={login} onChange={(event) => setLogin(event.target.value)} className={fieldClass} /></div>
+            <div><label htmlFor="employee-email" className={labelClass}>Login email (optional)</label><input id="employee-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="staff@example.com" className={fieldClass} /></div>
+            <div><label htmlFor="employee-phone" className={labelClass}>Phone number</label><input id="employee-phone" value={phone} onChange={(event) => setPhone(event.target.value)} className={fieldClass} /></div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className={labelClass}>4-digit PIN</label><input required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} className={`${fieldClass} font-mono`} /></div>
-            <div><label className={labelClass}>Position</label><select required value={position} onChange={(event) => setPosition(event.target.value)} className={fieldClass}>{positions.map((entry) => <option key={entry.id} value={entry.title}>{entry.title}</option>)}</select></div>
+            <div><label htmlFor="employee-login" className={labelClass}>Login username</label><input id="employee-login" required value={login} onChange={(event) => setLogin(event.target.value)} className={fieldClass} /></div>
+            <div><label htmlFor="employee-role" className={labelClass}>System role</label><select id="employee-role" value={role} onChange={(event) => setRole(event.target.value as "tenant_owner" | "employee")} className={fieldClass}><option value="employee">Employee</option><option value="tenant_owner">Co-Owner / Tenant Owner</option></select></div>
           </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label htmlFor="employee-pin" className={labelClass}>4-digit PIN</label><input id="employee-pin" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} className={`${fieldClass} font-mono`} /></div>
+            <div><label htmlFor="employee-position" className={labelClass}>Position</label><select id="employee-position" required value={position} onChange={(event) => setPosition(event.target.value)} className={fieldClass}>{positions.map((entry) => <option key={entry.id} value={entry.title}>{entry.title}</option>)}</select></div>
+          </div>
+          <div><label htmlFor="employee-status" className={labelClass}>Status</label><select id="employee-status" value={status} onChange={(event) => setStatus(event.target.value as "active" | "suspended")} className={fieldClass}><option value="active">Active</option><option value="suspended">Suspended</option></select></div>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={onClose} className="cursor-pointer rounded-md border border-[#3E434C] px-3 py-2 text-xs font-medium text-slate-300 hover:bg-[#33373E]">Cancel</button>
             <button type="submit" disabled={!name.trim() || !login.trim() || !/^\d{4}$/.test(pin)} className="cursor-pointer rounded-md bg-[#0077FF] px-4 py-2 text-xs font-bold text-white hover:bg-[#0067DF] disabled:cursor-not-allowed disabled:opacity-50">Save</button>

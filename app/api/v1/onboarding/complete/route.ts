@@ -131,14 +131,31 @@ export async function POST(request: Request) {
         canApplyDiscounts: true,
       },
     });
+    const ownerEmployeeId = randomUUID();
+    const ownerEmail = tenant.email ?? `owner-${tenant.userId}@tanawa.local`;
     await tx.insert(schema.employees).values({
-      id: randomUUID(),
+      id: ownerEmployeeId,
       tenantId,
       clerkUserId: tenant.userId,
       name: body.businessName.trim(),
+      email: ownerEmail,
+      role: "tenant_owner",
+      status: "active",
       pin: "0000",
       positionId: ownerPositionId,
       commissionRules: {},
+    });
+    await tx.insert(schema.tenantMemberships).values({
+      id: randomUUID(),
+      tenantId,
+      userId: tenant.userId,
+      email: ownerEmail,
+      role: "tenant_owner",
+      employeeId: ownerEmployeeId,
+      status: "active",
+    }).onConflictDoUpdate({
+      target: [schema.tenantMemberships.tenantId, schema.tenantMemberships.email],
+      set: { userId: tenant.userId, role: "tenant_owner", employeeId: ownerEmployeeId, status: "active" },
     });
 
     if (preset.categories.length) {

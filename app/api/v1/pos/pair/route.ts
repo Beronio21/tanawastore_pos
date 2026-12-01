@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
-import { REGISTER_COOKIE, signRegisterSession } from "@/lib/tenant";
+import { REGISTER_COOKIE, getServerTenantContext, signRegisterSession } from "@/lib/tenant";
 
 type PairBody = { login?: string; password?: string };
 
@@ -23,6 +23,17 @@ export async function POST(request: Request) {
   const password = body.password ?? "";
   if (!login || !password) {
     return NextResponse.json({ error: "Register login and password are required" }, { status: 400 });
+  }
+
+  // A signed-in employee needs Access permission to pair a new tablet;
+  // unauthenticated tablets pair with the register credentials below.
+  const caller = await getServerTenantContext();
+  if (
+    caller.userId &&
+    caller.role === "employee" &&
+    !caller.permissions.canManageAccess
+  ) {
+    return NextResponse.json({ error: "Permission denied: canManageAccess" }, { status: 403 });
   }
 
   const db = getDb();
