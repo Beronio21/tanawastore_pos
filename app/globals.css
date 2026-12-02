@@ -46,6 +46,15 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Hide scrollbars on horizontally scrolling tab strips */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Clean Poster-style scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

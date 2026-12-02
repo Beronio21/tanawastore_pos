@@ -1,7 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { Columns3, Printer, Search, Sparkles, Trash2, Upload } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ChevronDown, Columns3, MoreHorizontal, Printer, Search, Sparkles, Trash2, Upload } from "lucide-react";
 import { usePosStore } from "@/lib/pos-store";
 
 const GHOST =
@@ -34,6 +34,56 @@ export function PageHeader({
   actions?: PageActions;
 }) {
   const { actions: storeActions } = usePosStore();
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  const secondary: { key: string; label: string; icon: typeof Trash2; onClick: () => void }[] = [
+    actions.trash
+      ? { key: "trash", label: "Trash", icon: Trash2, onClick: () => storeActions.showToast("Trash is empty") }
+      : null,
+    actions.columns
+      ? {
+          key: "columns",
+          label: "Columns",
+          icon: Columns3,
+          onClick: () => storeActions.showToast("All table columns displayed"),
+        }
+      : null,
+    actions.export
+      ? {
+          key: "export",
+          label: "Export",
+          icon: Upload,
+          onClick: () => {
+            if (actions.onExport) actions.onExport();
+            else storeActions.showToast(`Exported ${title} report to CSV`, "success");
+          },
+        }
+      : null,
+    actions.print
+      ? {
+          key: "print",
+          label: "Print",
+          icon: Printer,
+          onClick: () => (actions.onPrint ? actions.onPrint() : window.print()),
+        }
+      : null,
+    actions.aiImport
+      ? { key: "ai", label: "Import with AI", icon: Sparkles, onClick: () => storeActions.openModal("postie-ai") }
+      : null,
+    actions.importLabel
+      ? {
+          key: "import",
+          label: actions.importLabel,
+          icon: Upload,
+          onClick: () => storeActions.showToast(`${actions.importLabel} started`, "blue"),
+        }
+      : null,
+  ].filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+  const runSecondary = (onClick: () => void) => {
+    setMoreOpen(false);
+    onClick();
+  };
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E8EC] pb-3.5 dark:border-[#33373E]">
@@ -45,36 +95,45 @@ export function PageHeader({
       </div>
 
       <div className="flex flex-wrap items-center gap-1">
-        {actions.trash && (
-          <button type="button" className={GHOST} onClick={() => storeActions.showToast("Trash is empty")}>
-            <Trash2 className="h-3.5 w-3.5" />
-            <span>Trash</span>
-          </button>
-        )}
-        {actions.columns && (
-          <button type="button" className={GHOST} onClick={() => storeActions.showToast("All table columns displayed")}>
-            <Columns3 className="h-3.5 w-3.5" />
-            <span>Columns ▾</span>
-          </button>
-        )}
-        {actions.export && (
-          <button
-            type="button"
-            className={GHOST}
-            onClick={() => {
-              if (actions.onExport) actions.onExport();
-              else storeActions.showToast(`Exported ${title} report to CSV`, "success");
-            }}
-          >
-            <Upload className="h-3.5 w-3.5" />
-            <span>Export</span>
-          </button>
-        )}
-        {actions.print && (
-          <button type="button" className={GHOST} onClick={() => (actions.onPrint ? actions.onPrint() : window.print())}>
-            <Printer className="h-3.5 w-3.5" />
-            <span>Print</span>
-          </button>
+        {secondary.length > 0 && (
+          <>
+            <div className="hidden items-center gap-1 sm:flex">
+              {secondary.map((action) => (
+                <button key={action.key} type="button" className={GHOST} onClick={action.onClick}>
+                  <action.icon className="h-3.5 w-3.5" />
+                  <span>{action.key === "columns" ? "Columns ▾" : action.label}</span>
+                </button>
+              ))}
+            </div>
+            <div className="relative sm:hidden">
+              <button
+                type="button"
+                aria-label="More actions"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen((open) => !open)}
+                className="flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-2 text-xs font-medium text-[#1A73E8] hover:bg-sky-500/10 dark:text-[#7EB3F5]"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+                <span>More</span>
+                <ChevronDown className={`h-3 w-3 transition-transform ${moreOpen ? "" : "-rotate-90"}`} />
+              </button>
+              {moreOpen && (
+                <div className="absolute right-0 top-full z-30 mt-1 w-48 rounded-lg border border-slate-200 bg-white py-1 shadow-xl dark:border-[#3E434C] dark:bg-[#2C3036]">
+                  {secondary.map((action) => (
+                    <button
+                      key={action.key}
+                      type="button"
+                      onClick={() => runSecondary(action.onClick)}
+                      className="flex w-full cursor-pointer items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-slate-700 hover:bg-sky-500/10 dark:text-slate-200"
+                    >
+                      <action.icon className="h-3.5 w-3.5 text-[#1A73E8] dark:text-[#7EB3F5]" />
+                      <span>{action.key === "columns" ? "Columns" : action.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
         )}
         {actions.dateRange && (
           <button
@@ -82,22 +141,6 @@ export function PageHeader({
             className="rounded-md border border-[#E5E8EC] px-3 py-1.5 text-xs font-medium text-[#1A73E8] dark:border-[#33373E] dark:text-[#7EB3F5]"
           >
             {actions.dateRange}
-          </button>
-        )}
-        {actions.aiImport && (
-          <button type="button" className={GHOST} onClick={() => storeActions.openModal("postie-ai")}>
-            <span>Import with AI</span>
-            <Sparkles className="h-3.5 w-3.5" />
-          </button>
-        )}
-        {actions.importLabel && (
-          <button
-            type="button"
-            className={GHOST}
-            onClick={() => storeActions.showToast(`${actions.importLabel} started`, "blue")}
-          >
-            <Upload className="h-3.5 w-3.5" />
-            <span>{actions.importLabel}</span>
           </button>
         )}
         {actions.addLabel && (
@@ -134,7 +177,7 @@ export function FilterToolbar({
   return (
     <div className="flex flex-wrap items-center gap-2.5 py-3.5 text-xs">
       {showSearch && (
-        <div className="relative w-52">
+        <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
@@ -214,7 +257,7 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="mx-auto max-w-md space-y-3 py-20 text-center">
+    <div className="mx-auto w-full max-w-md space-y-3 px-4 py-20 text-center">
       <div className="text-5xl">{emoji}</div>
       <h2 className="text-lg font-bold">{title}</h2>
       {description && (

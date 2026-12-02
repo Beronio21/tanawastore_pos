@@ -32,9 +32,9 @@ export function SupportWidget() {
   }
 
   return (
-    <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2">
+    <div className="fixed bottom-4 right-3 z-40 flex flex-col items-end gap-2 sm:right-4">
       {bubbleVisible && !open && (
-        <div className="relative w-64 rounded-xl border border-slate-200 bg-white p-3.5 text-xs leading-relaxed text-slate-700 shadow-xl dark:border-[#33373E] dark:bg-[#2C3036] dark:text-slate-200">
+        <div className="relative w-64 max-w-[calc(100vw-1.5rem)] rounded-xl border border-slate-200 bg-white p-3.5 text-xs leading-relaxed text-slate-700 shadow-xl dark:border-[#33373E] dark:bg-[#2C3036] dark:text-slate-200">
           <button
             type="button"
             onClick={() => setBubbleVisible(false)}
@@ -60,7 +60,7 @@ export function SupportWidget() {
       )}
 
       {open && (
-        <div className="w-72 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-[#33373E] dark:bg-[#2C3036]">
+        <div className="w-72 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-[#33373E] dark:bg-[#2C3036]">
           <div className="flex items-center justify-between bg-[#4A5BD6] px-4 py-3 text-xs font-bold text-white">
             <span>Poster Live Support &amp; Postie AI</span>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close support chat" className="text-white/80 hover:text-white">

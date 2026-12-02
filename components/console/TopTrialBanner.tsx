@@ -18,8 +18,8 @@ export function TopTrialBanner() {
 
   if (!active) {
     return (
-      <div className="sticky top-0 z-50 flex h-8 shrink-0 items-center justify-center bg-rose-600 px-3 text-center text-[11px] font-medium text-white">
-        <p className="truncate">
+      <div className="sticky top-0 z-50 flex h-8 shrink-0 items-center justify-center bg-rose-600 px-3 py-0.5 text-center text-[11px] font-medium leading-tight text-white">
+        <p className="line-clamp-2">
           Your free trial has expired. Upgrade your plan to continue creating items and opening POS shifts.
           <Link
             href="/manage/settings/billing"
@@ -33,8 +33,8 @@ export function TopTrialBanner() {
   }
 
   return (
-    <div className="sticky top-0 z-50 flex h-8 shrink-0 items-center justify-center bg-[#0077FF] px-3 text-center text-[11px] font-medium text-white">
-      <p className="truncate">
+    <div className="sticky top-0 z-50 flex h-8 shrink-0 items-center justify-center bg-[#0077FF] px-3 py-0.5 text-center text-[11px] font-medium leading-tight text-white">
+      <p className="line-clamp-2">
         Trial period ends on 7 December 2026 year. To avoid blocking the POS, pay for the subscription.
         <button
           type="button"

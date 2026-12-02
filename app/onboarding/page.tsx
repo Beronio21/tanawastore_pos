@@ -1,8 +1,9 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getServerTenantContext } from "@/lib/tenant";
 import OnboardingWizard from "@/components/onboarding/OnboardingWizard";
 
-export default async function OnboardingPage({
+async function OnboardingContent({
   searchParams,
 }: {
   searchParams: Promise<{ newStore?: string | string[] }>;
@@ -14,4 +15,16 @@ export default async function OnboardingPage({
     redirect("/admin");
   }
   return <OnboardingWizard />;
+}
+
+export default function OnboardingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ newStore?: string | string[] }>;
+}) {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-slate-50 dark:bg-[#1D2024]" />}>
+      <OnboardingContent searchParams={searchParams} />
+    </Suspense>
+  );
 }

@@ -1,4 +1,16 @@
+import { Suspense } from "react";
 import { ManagementModuleView } from "@/components/console/views/ManagementModuleView";
-export default async function SettingsPage({ params }: { params: Promise<{ slug: string }> }) {
-  return <ManagementModuleView section="settings" slug={(await params).slug} />;
+import { PageSkeleton } from "@/components/console/PageSkeleton";
+
+async function SettingsContent({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  return <ManagementModuleView section="settings" slug={slug} />;
+}
+
+export default function SettingsPage({ params }: { params: Promise<{ slug: string }> }) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <SettingsContent params={params} />
+    </Suspense>
+  );
 }

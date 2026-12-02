@@ -56,7 +56,15 @@ function groupForPath(pathname: string): string | null {
   return null;
 }
 
-function SidebarBody({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
+function SidebarBody({
+  collapsed,
+  onNavigate,
+  inDrawer = false,
+}: {
+  collapsed: boolean;
+  onNavigate?: () => void;
+  inDrawer?: boolean;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const { state, actions } = usePosStore();
@@ -67,7 +75,7 @@ function SidebarBody({ collapsed, onNavigate }: { collapsed: boolean; onNavigate
   const visibleSections = filterNavSectionsByPermissions(NAV_SECTIONS, session.role, session.permissions);
   const storeName = session.tenantName || state.settings.companyName || "TanAwa";
   const badge = roleBadgeLabel(session);
-  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const [openGroup, setOpenGroup] = useState<string | null>(() => groupForPath(pathname));
   const [syncedPathname, setSyncedPathname] = useState(pathname);
 
   // Route changes are rare; adjust the accordion during render so only the
@@ -174,9 +182,11 @@ function SidebarBody({ collapsed, onNavigate }: { collapsed: boolean; onNavigate
               setOpenGroup(null);
             } else {
               setOpenGroup(section.label);
-              router.push(section.children[0]?.href ?? "/manage/welcome");
+              // In the slide-over drawer a parent tap only toggles the
+              // accordion; the drawer stays open until a child link is hit.
+              if (!inDrawer) router.push(section.children[0]?.href ?? "/manage/welcome");
             }
-            onNavigate?.();
+            if (!inDrawer) onNavigate?.();
           };
 
           return (
@@ -185,7 +195,7 @@ function SidebarBody({ collapsed, onNavigate }: { collapsed: boolean; onNavigate
                 type="button"
                 onClick={openSection}
                 title={section.label}
-                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-[13px] transition-colors ${parentClass} ${
+                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-[13px] transition-colors ${inDrawer ? "min-h-11" : ""} ${parentClass} ${
                   collapsed ? "justify-center" : ""
                 }`}
               >
@@ -196,8 +206,10 @@ function SidebarBody({ collapsed, onNavigate }: { collapsed: boolean; onNavigate
                     }`}
                   />
                   {!collapsed && <span className="truncate">{section.label}</span>}
-                  {!collapsed && section.children.length > 0 && isExpanded && (
-                    <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
+                  {!collapsed && section.children.length > 0 && (
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 shrink-0 opacity-60 transition-transform ${isExpanded ? "" : "-rotate-90"}`}
+                    />
                   )}
                 </span>
                 {!collapsed && section.badgeType === "onboarding" && remaining > 0 && (
@@ -220,7 +232,7 @@ function SidebarBody({ collapsed, onNavigate }: { collapsed: boolean; onNavigate
                         key={entry.id}
                         href={entry.href}
                         onClick={onNavigate}
-                        className={`flex items-center justify-between gap-1 rounded-md py-1.5 pl-9 pr-2.5 text-[13px] leading-snug transition-colors ${
+                        className={`flex items-center justify-between gap-1 rounded-md py-1.5 pl-9 pr-2.5 text-[13px] leading-snug transition-colors ${inDrawer ? "min-h-11" : ""} ${
                           active
                             ? dark
                               ? "bg-white/10 font-semibold text-white"
@@ -401,7 +413,10 @@ export function Sidebar({
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div className="absolute inset-0 bg-slate-900/50" onClick={onCloseMobile} aria-hidden="true" />
-          <aside className="relative flex h-full w-[220px] flex-col border-r border-[#E5E8EC] bg-[#F7F8FA] text-[#4B5563] dark:border-[#33373E] dark:bg-[#1D2024] dark:text-[#A0A6B1]">
+          <aside
+            aria-label="Mobile navigation"
+            className="relative flex h-full w-[280px] max-w-[85vw] flex-col border-r border-[#E5E8EC] bg-[#F7F8FA] text-[#4B5563] dark:border-[#33373E] dark:bg-[#1D2024] dark:text-[#A0A6B1]"
+          >
             <button
               type="button"
               onClick={onCloseMobile}
@@ -410,7 +425,7 @@ export function Sidebar({
             >
               <X className="h-4 w-4" />
             </button>
-            <SidebarBody collapsed={false} onNavigate={onCloseMobile} />
+            <SidebarBody collapsed={false} inDrawer onNavigate={onCloseMobile} />
             {footer}
           </aside>
         </div>

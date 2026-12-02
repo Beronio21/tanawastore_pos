@@ -1,5 +1,16 @@
+import { Suspense } from "react";
 import { FinancesView } from "@/components/console/views/FinancesView";
+import { PageSkeleton } from "@/components/console/PageSkeleton";
 
-export default async function FinancePage({ params }: { params: Promise<{ slug: string }> }) {
-  return <FinancesView slug={(await params).slug} />;
+async function FinanceContent({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  return <FinancesView slug={slug} />;
+}
+
+export default function FinancePage({ params }: { params: Promise<{ slug: string }> }) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <FinanceContent params={params} />
+    </Suspense>
+  );
 }
