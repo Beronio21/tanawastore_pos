@@ -7,6 +7,7 @@ import { calculatePayroll } from "@/lib/business-math";
 import { formatMoney } from "@/lib/format";
 import { datedFilename, exportToCsv } from "@/lib/export-utils";
 import { accountDisplayName, type FinanceCategoryFlag } from "@/lib/console-data";
+import { PlanGate } from "@/components/billing/PlanGate";
 import { Card, EmptyState, FilterToolbar, PageHeader, ROW, TD, TH, Toggle } from "../ui";
 
 const ALIASES: Record<string, string> = {
@@ -335,6 +336,12 @@ export function FinancesView({ slug }: { slug: string }) {
         )
       : [];
     return (
+      <PlanGate
+        feature="payroll"
+        requiredPlan="business"
+        title="Employee Time Tracking & Payroll"
+        description="Track staff hours, shift pay, and salary calculations on the Business plan (₱1,436/mo)."
+      >
       <div>
         <PageHeader
           title="Salary"
@@ -404,6 +411,7 @@ export function FinancesView({ slug }: { slug: string }) {
           />
         )}
       </div>
+      </PlanGate>
     );
   }
 

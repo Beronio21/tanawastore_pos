@@ -97,9 +97,11 @@ function SidebarBody({ collapsed, onNavigate }: { collapsed: boolean; onNavigate
             title="Go to Get started"
             className="flex items-center gap-2 overflow-hidden"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F5A623] text-sm font-black text-white shadow-2xs">
-              T
-            </span>
+            <img
+              src="/logo.jpg"
+              alt="TanAwa"
+              className="h-8 w-8 shrink-0 rounded-lg object-contain shadow-2xs"
+            />
             <span className="max-w-[105px] truncate text-xs font-bold tracking-wide text-[#1F2328] dark:text-white">
               TanAwa POS
             </span>

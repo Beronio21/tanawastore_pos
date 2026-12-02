@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { isSubscriptionActive } from "@/lib/entitlements";
 import { usePosStore } from "@/lib/pos-store";
 
 /** Sticky 32px subscription banner shown on every console and POS screen. */
@@ -7,6 +9,28 @@ export function TopTrialBanner() {
   const { state, actions } = usePosStore();
 
   if (state.subscriptionStatus === "Paid") return null;
+
+  const active = isSubscriptionActive({
+    plan: state.plan,
+    subscriptionStatus: "trialing",
+    trialEndsAt: state.trialEndsAt,
+  });
+
+  if (!active) {
+    return (
+      <div className="sticky top-0 z-50 flex h-8 shrink-0 items-center justify-center bg-rose-600 px-3 text-center text-[11px] font-medium text-white">
+        <p className="truncate">
+          Your free trial has expired. Upgrade your plan to continue creating items and opening POS shifts.
+          <Link
+            href="/manage/settings/billing"
+            className="ml-1.5 font-semibold underline underline-offset-2 hover:text-rose-100"
+          >
+            Upgrade now
+          </Link>
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="sticky top-0 z-50 flex h-8 shrink-0 items-center justify-center bg-[#0077FF] px-3 text-center text-[11px] font-medium text-white">

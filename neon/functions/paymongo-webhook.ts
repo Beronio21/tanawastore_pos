@@ -59,11 +59,14 @@ function signatureValid(rawBody: string, header: string | null, secret: string):
 
 type PaymongoEvent = {
   data?: {
+    id?: string;
     attributes?: {
       type?: string;
       data?: {
+        id?: string;
         attributes?: {
           reference_number?: string;
+          amount?: number;
           metadata?: Record<string, string>;
         };
       };
@@ -72,6 +75,11 @@ type PaymongoEvent = {
 };
 
 const PLAN_IDS = new Set(["mini", "business", "pro"]);
+const PLAN_AMOUNTS_PHP: Record<string, number> = {
+  mini: 436,
+  business: 1436,
+  pro: 2426,
+};
 
 /** Accepts current ids plus legacy `starter` / `enterprise` payloads. */
 function normalizePlan(raw: string | undefined): string | null {
@@ -134,6 +142,36 @@ export default {
     if (updated.length === 0) {
       return json({ error: "Tenant not found" }, 404);
     }
+
+    const providerRef =
+      event.data?.attributes?.data?.id ??
+      event.data?.id ??
+      attributes?.reference_number ??
+      `${tenantId}_${plan}`;
+    const invoiceNumber = `PM-${providerRef}`;
+    const amountPhp =
+      typeof attributes?.amount === "number" && attributes.amount > 0
+        ? (attributes.amount / 100).toFixed(2)
+        : String(PLAN_AMOUNTS_PHP[plan] ?? 436);
+
+    await sql`
+      INSERT INTO invoices (
+        id, tenant_id, number, plan, amount, currency, status, provider, provider_reference, paid_at
+      )
+      VALUES (
+        ${`inv_${providerRef}`},
+        ${tenantId},
+        ${invoiceNumber},
+        ${plan},
+        ${amountPhp},
+        'PHP',
+        'paid',
+        'paymongo',
+        ${providerRef},
+        NOW()
+      )
+      ON CONFLICT (tenant_id, number) DO NOTHING
+    `;
 
     return json({ received: true });
   },

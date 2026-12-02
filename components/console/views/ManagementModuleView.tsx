@@ -11,6 +11,8 @@ import { planForState, planLimit, withinPlanLimit } from "@/lib/billing-plans";
 import { PlanLimitDialog } from "../PlanLimitDialog";
 import { ImageUploadButton } from "../ImageUploadButton";
 import { useSession } from "@/lib/session-context";
+import { PlanGate } from "@/components/billing/PlanGate";
+import { getPlanLimits, nextPlanForItemCap } from "@/lib/entitlements";
 import { accountDisplayName, type AccessLevel, type ConsoleAccessArea, type Customer, type CustomerGroup, type Employee, type LoyaltySettings, type LoyaltyTransitionCondition, type PositionRole, type Promotion, type PromotionRewardType, type PromotionScope, type Register, type UserSession } from "@/lib/console-data";
 import { Card, EmptyState, FilterToolbar, PageHeader, ROW, TD, TH, Toggle } from "../ui";
 
@@ -73,9 +75,48 @@ export function ManagementModuleView({ section, slug, supplierId, storageLocatio
     const items = state.menuItems.filter((item) => item.title.toLowerCase().includes(query));
     if (slug === "products" || slug === "dishes") {
       const filtered = items.filter((item) => (slug === "products" ? item.type === "Product" : item.type === "Dish"));
+      const limits = getPlanLimits(state.plan ?? "mini");
+      const totalCatalogItems = state.menuItems.length;
+      const capReached = totalCatalogItems >= limits.maxItems;
+      const nextPlan = nextPlanForItemCap(limits.plan);
+      const pct = Math.min(100, Math.round((totalCatalogItems / limits.maxItems) * 100));
       return (
         <div>
-          <PageHeader title={slug === "products" ? "Products" : "Dishes"} count={filtered.length} actions={{ addLabel: "Add", addOnClick: () => actions.openModal("add-item") }} />
+          <PageHeader
+            title={slug === "products" ? "Products" : "Dishes"}
+            count={filtered.length}
+            actions={{
+              addLabel: capReached ? "Limit Reached" : "Add",
+              addOnClick: () => {
+                if (capReached) {
+                  actions.showToast(`Catalog limit (${limits.maxItems}) reached. Upgrade to add more.`, "info");
+                  return;
+                }
+                actions.openModal("add-item");
+              },
+            }}
+          />
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E5E8EC] bg-[#F7F8FA] px-3.5 py-2 text-xs dark:border-[#33373E] dark:bg-[#1D2024]">
+            <div className="flex items-center gap-3">
+              <span className="font-mono font-semibold text-[#1F2328] dark:text-[#E6E8EC]">
+                {totalCatalogItems} / {limits.maxItems} items
+              </span>
+              <div className="h-2 w-32 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                <div
+                  className={`h-full rounded-full ${capReached ? "bg-rose-500" : "bg-[#1DB954]"}`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+            {capReached && nextPlan && (
+              <Link
+                href={`/manage/settings/billing?highlight=${nextPlan}`}
+                className="font-semibold text-[#1A73E8] hover:underline"
+              >
+                Upgrade to {nextPlan.charAt(0).toUpperCase() + nextPlan.slice(1)} →
+              </Link>
+            )}
+          </div>
           <FilterToolbar search={search} onSearchChange={setSearch} pills={[{ label: "Category ▾" }, { label: "Station ▾" }]} />
           <Card className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
@@ -160,7 +201,16 @@ export function ManagementModuleView({ section, slug, supplierId, storageLocatio
     return <ExclusionsView />;
   }
   if (section === "marketing" && slug === "promotions") {
-    return <PromotionsView />;
+    return (
+      <PlanGate
+        feature="promotions"
+        requiredPlan="business"
+        title="Promotions & Discounts"
+        description="Create happy-hour rules, bundle discounts, and promo campaigns on the Business plan (₱1,436/mo)."
+      >
+        <PromotionsView />
+      </PlanGate>
+    );
   }
 
   if (section === "access" && slug === "employees") {
@@ -170,7 +220,18 @@ export function ManagementModuleView({ section, slug, supplierId, storageLocatio
     return <UserSessionsView />;
   }
   if (section === "access" && (slug === "positions" || slug === "role_listing")) {
-    return positionId ? <PositionFormView positionId={positionId} /> : <PositionsView />;
+    return positionId ? (
+      <PlanGate
+        feature="advanced_rbac"
+        requiredPlan="pro"
+        title="Granular Role & PIN Access Control"
+        description="Customize per-module permissions and role-level PIN access on the Pro plan (₱2,426/mo)."
+      >
+        <PositionFormView positionId={positionId} />
+      </PlanGate>
+    ) : (
+      <PositionsView />
+    );
   }
   if (section === "access" && (slug === "tablets" || slug === "pos")) {
     const register = state.registers.find((entry) => entry.id === registerId);

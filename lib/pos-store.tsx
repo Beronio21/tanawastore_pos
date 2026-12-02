@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { getPlanLimits, nextPlanForItemCap, planLimitReachedPayload } from "./entitlements";
 import {
   INITIAL_CONSOLE_STATE,
   accountDisplayName,
@@ -251,7 +252,9 @@ type Actions = {
   setPosPayMethod: (method: PaymentMethod) => void;
   completePosSale: (tabId: string, method: PaymentMethod, amountTendered: number, cashBackRedeemed?: number) => Receipt | null;
 
-  createMenuItem: (input: NewMenuItem) => void;
+  createMenuItem: (
+    input: NewMenuItem,
+  ) => { ok: true } | ({ ok: false } & ReturnType<typeof planLimitReachedPayload>);
   deleteMenuItem: (id: string) => void;
   createMenuCategory: (name: string, emoji?: string) => void;
   updateMenuCategory: (id: string, name: string) => void;
@@ -1298,6 +1301,19 @@ export function PosStoreProvider({
       },
 
       createMenuItem: (input) => {
+        const currentCount = stateRef.current.menuItems.length;
+        const plan = stateRef.current.plan ?? "mini";
+        const limits = getPlanLimits(plan);
+        if (currentCount >= limits.maxItems) {
+          showToast(
+            `Plan limit reached (${currentCount}/${limits.maxItems} items). Upgrade to add more.`,
+            "info",
+          );
+          return {
+            ok: false as const,
+            ...planLimitReachedPayload(currentCount, limits.maxItems, nextPlanForItemCap(limits.plan)),
+          };
+        }
         update((draft) => {
           const menuItem: MenuItem = {
             id: uid("prod"),
@@ -1323,6 +1339,7 @@ export function PosStoreProvider({
           }
         });
         showToast(`Added "${input.title}" to Menu & POS Register!`, "success");
+        return { ok: true as const };
       },
 
       deleteMenuItem: (id) => {

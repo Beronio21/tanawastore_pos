@@ -91,16 +91,23 @@ function CheckoutReturnBanner({ checkout, plan }: { checkout?: string; plan?: st
 
   const planId = checkout === "success" && plan ? normalizePlanId(plan) : null;
 
-  // Returning from a paid PayMongo checkout: refresh local billing state so the
-  // active plan shows immediately (the webhook is the source of truth in Postgres).
+  // Returning from a paid PayMongo checkout: re-fetch server bootstrap state
+  // so PostgreSQL (updated by the webhook) remains the sole source of truth.
   useEffect(() => {
-    if (!planId || appliedRef.current) return;
+    if (checkout !== "success" || appliedRef.current) return;
     appliedRef.current = true;
-    if (state.plan !== planId || state.subscriptionStatus !== "Paid") {
-      actions.setPlan(planId);
-    }
+    fetch("/api/v1/bootstrap", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { tenant?: { plan?: string; subscriptionStatus?: string } } | null) => {
+        if (data?.tenant?.plan && data.tenant.subscriptionStatus === "active") {
+          actions.setPlan(normalizePlanId(data.tenant.plan));
+        }
+      })
+      .catch(() => {
+        // Non-fatal: webhook may still be in flight; next page load will hydrate.
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planId]);
+  }, [checkout]);
 
   if (dismissed || (checkout !== "success" && checkout !== "cancelled")) return null;
 
