@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { PAYMONGO_API, paymongoHeaders } from "@/lib/paymongo";
+import { PAYMONGO_API, paymongoHeaders, paymongoSecretKey, requirePaymongoSecretKey } from "@/lib/paymongo";
 import { REGISTER_COOKIE, cookieFromRequest, getRequestTenantContext } from "@/lib/tenant";
 
 type PaymentStatus = "paid" | "awaiting_payment" | "failed";
@@ -15,7 +15,7 @@ export async function GET(
   const { id } = await params;
   const simulate = new URL(request.url).searchParams.get("simulate");
 
-  if (!process.env.PAYMONGO_SECRET_KEY) {
+  if (!paymongoSecretKey()) {
     // Sandbox simulator: E2E/cashier clicks "Simulate Payment Success".
     const status: PaymentStatus = simulate === "success" ? "paid" : simulate === "failed" ? "failed" : "awaiting_payment";
     return NextResponse.json({ paymentIntentId: id, status, mode: "sandbox" });
@@ -23,7 +23,7 @@ export async function GET(
 
   try {
     const response = await fetch(`${PAYMONGO_API}/checkout_sessions/${encodeURIComponent(id)}`, {
-      headers: paymongoHeaders(process.env.PAYMONGO_SECRET_KEY),
+      headers: paymongoHeaders(requirePaymongoSecretKey()),
       cache: "no-store",
     });
     if (!response.ok) {

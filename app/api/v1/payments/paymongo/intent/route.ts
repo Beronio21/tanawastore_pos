@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { createPaymongoCheckout, toCentavos } from "@/lib/paymongo";
+import { createPaymongoCheckout, paymongoSecretKey, toCentavos } from "@/lib/paymongo";
 import { PLANS, normalizePlanId, type PlanId } from "@/lib/plans";
 import { REGISTER_COOKIE, cookieFromRequest, getRequestTenantContext } from "@/lib/tenant";
 
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `method must be one of ${METHODS.join(", ")}` }, { status: 400 });
   }
 
-  if (!process.env.PAYMONGO_SECRET_KEY) {
+  if (!paymongoSecretKey()) {
     const paymentIntentId = `pi_sandbox_${randomUUID()}`;
     return NextResponse.json({
       paymentIntentId,

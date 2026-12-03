@@ -1,3 +1,4 @@
+
 /**
  * PayMongo (Philippines) helpers.
  *
@@ -20,8 +21,31 @@ export type PaymongoIntent = {
   amount: number;
 };
 
+/**
+ * Sanitized PayMongo secret key: trims whitespace and strips surrounding
+ * single/double quotes that get pasted into .env files.
+ */
+export function paymongoSecretKey(): string | null {
+  const raw = process.env.PAYMONGO_SECRET_KEY;
+  if (!raw) return null;
+  const key = raw.trim().replace(/^['"]|['"]$/g, "");
+  return key || null;
+}
+
+/** Sanitized key or a thrown diagnostic when missing/malformed. */
+export function requirePaymongoSecretKey(): string {
+  const key = paymongoSecretKey();
+  if (!key) throw new Error("PAYMONGO_SECRET_KEY is not configured");
+  if (!key.startsWith("sk_test_") && !key.startsWith("sk_live_")) {
+    throw new Error(
+      "PAYMONGO_SECRET_KEY is invalid: expected a PayMongo secret key starting with sk_test_ or sk_live_ (check for extra whitespace or quotes in .env.local)",
+    );
+  }
+  return key;
+}
+
 export function paymongoConfigured(): boolean {
-  return Boolean(process.env.PAYMONGO_SECRET_KEY);
+  return paymongoSecretKey() !== null;
 }
 
 export function paymongoPublicKey(): string {
@@ -105,8 +129,7 @@ const CHECKOUT_METHOD_LADDER: string[][] = [
 
 /** Create a PayMongo Checkout Session. Throws on non-2xx responses. */
 export async function createPaymongoCheckout(input: CheckoutInput): Promise<PaymongoIntent> {
-  const secret = process.env.PAYMONGO_SECRET_KEY;
-  if (!secret) throw new Error("PAYMONGO_SECRET_KEY is not configured");
+  const secret = requirePaymongoSecretKey();
 
   const body = (paymentMethodTypes: string[]) =>
     JSON.stringify({
