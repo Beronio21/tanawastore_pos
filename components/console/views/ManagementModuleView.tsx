@@ -55,7 +55,7 @@ const TITLES: Record<string, string> = {
   stations: "Stations",
 };
 
-export function ManagementModuleView({ section, slug, supplierId, storageLocationId, positionId, registerId, registerBasePath }: { section: string; slug: string; supplierId?: string; storageLocationId?: string; positionId?: string; registerId?: string; registerBasePath?: string }) {
+export function ManagementModuleView({ section, slug, supplierId, storageLocationId, positionId, registerId, registerBasePath, addNew }: { section: string; slug: string; supplierId?: string; storageLocationId?: string; positionId?: string; registerId?: string; registerBasePath?: string; addNew?: boolean }) {
   const { state, actions } = usePosStore();
   const [search, setSearch] = useState("");
   const title = TITLES[slug] ?? slug.replaceAll("_", " ");
@@ -214,7 +214,7 @@ export function ManagementModuleView({ section, slug, supplierId, storageLocatio
   }
 
   if (section === "access" && slug === "employees") {
-    return <EmployeesView />;
+    return <EmployeesView addNew={addNew} />;
   }
   if (section === "access" && slug === "sessions") {
     return <UserSessionsView />;
@@ -1268,14 +1268,14 @@ function RegisterFormView({ registerId, initialRegister, basePath }: { registerI
   );
 }
 
-function EmployeesView() {
+function EmployeesView({ addNew = false }: { addNew?: boolean }) {
   const { state, actions } = usePosStore();
   const session = useSession();
   const canManage = session.role !== "employee" || session.permissions.canManageAccess;
   const [tab, setTab] = useState<"employees" | "invitations">("employees");
   const [search, setSearch] = useState("");
   const [positionFilter, setPositionFilter] = useState("");
-  const [editingEmployee, setEditingEmployee] = useState<Employee | "new" | null>(null);
+  const [editingEmployee, setEditingEmployee] = useState<Employee | "new" | null>(addNew ? "new" : null);
   const query = search.trim().toLowerCase();
   const employees = state.employees.filter((employee) =>
     (!query || [employee.name, employee.phone, employee.login, employee.position].some((value) => value.toLowerCase().includes(query))) &&
@@ -1325,7 +1325,11 @@ function EmployeesView() {
               <tr key={employee.id} className={ROW}>
                 <td className={`${TD} font-medium`}>{employee.name}</td>
                 <td className={TD}>{employee.phone || "—"}</td>
-                <td className={`${TD} max-w-56`}><span title={employee.login} className="block max-w-56 truncate">{employee.login}</span></td>
+                <td className={`${TD} max-w-56`}>{employee.login && employee.login !== "POS PIN only" ? (
+                  <span title={employee.login} className="block max-w-56 truncate">{employee.login}</span>
+                ) : (
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 dark:bg-[#33373E] dark:text-slate-300">POS PIN only</span>
+                )}</td>
                 <td className={`${TD} font-mono`}>{employee.pin}</td>
                 <td className={TD}>{employee.role === "tenant_owner" ? "Owner" : "Employee"}</td>
                 <td className={TD}><span className="mr-2 inline-block h-2 w-2 rounded-full align-middle" style={{ backgroundColor: employee.dotColor.startsWith("#") ? employee.dotColor : "#1A73E8" }} />{employee.position}</td>
@@ -1387,45 +1391,124 @@ function EmployeeFormModal({
     pin: string;
   }) => void;
 }) {
+  const { state } = usePosStore();
+  const initialPositionTitle = employee?.position ?? positions[0]?.title ?? "Cashier";
+  const initialPosition = positions.find((entry) => entry.title === initialPositionTitle);
+  const initialConsoleAccess = Boolean(initialPosition && Object.values(initialPosition.consoleAccess).some((level) => level !== "Without access"));
   const [name, setName] = useState(employee?.name ?? "");
   const [phone, setPhone] = useState(employee?.phone ?? "");
-  const [login, setLogin] = useState(employee?.login ?? "");
-  const [email, setEmail] = useState(employee?.email ?? "");
-  const [role, setRole] = useState<"tenant_owner" | "employee">(employee?.role ?? "employee");
+  // A Position without console/POS access never carries a hidden email or PIN.
+  const [email, setEmail] = useState(initialConsoleAccess ? employee?.email ?? "" : "");
+  const [login, setLogin] = useState(initialConsoleAccess && employee?.login && employee.login !== "POS PIN only" ? employee.login : "");
   const [status, setStatus] = useState<"active" | "suspended">(employee?.status ?? "active");
-  const [position, setPosition] = useState(employee?.position ?? positions[0]?.title ?? "Cashier");
-  const [pin, setPin] = useState(employee?.pin ?? "");
-  const fieldClass = "w-full rounded-md border border-[#3E434C] bg-[#1D2024] px-3 py-2 text-xs text-white focus:border-[#4EA1FF] focus:outline-none";
+  const [position, setPosition] = useState(initialPositionTitle);
+  const [pin, setPin] = useState(initialPosition?.posAccess ? employee?.pin ?? "" : "");
+  const selectedPosition = positions.find((entry) => entry.title === position);
+  // Sections follow the Position, not a manual toggle: the console login is
+  // shown for any Position with at least one console section, and the POS PIN
+  // only for Positions that can open the register.
+  const hasConsoleAccess = Boolean(selectedPosition && Object.values(selectedPosition.consoleAccess).some((level) => level !== "Without access"));
+  const hasPosAccess = Boolean(selectedPosition?.posAccess);
+  const requiresPin = hasPosAccess;
+  const requiresEmail = hasConsoleAccess;
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const duplicatePin = pin.length === 4
+    ? state.employees.find((entry) => entry.pin === pin && entry.id !== employee?.id)
+    : undefined;
+  const fieldClass = "w-full rounded-md border border-[#E5E8EC] bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-[#1A73E8] dark:border-[#3E434C] dark:bg-[#1D2024] dark:text-white";
   const labelClass = "mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300";
 
+  // Switching Position hides fields the new Position cannot use; clear their
+  // values in the same update so a hidden email/PIN is never saved.
+  const selectPosition = (title: string) => {
+    setPosition(title);
+    const next = positions.find((entry) => entry.title === title);
+    const nextConsole = Boolean(next && Object.values(next.consoleAccess).some((level) => level !== "Without access"));
+    const nextPos = Boolean(next?.posAccess);
+    if (!nextConsole) {
+      setEmail("");
+      setLogin("");
+    }
+    if (!nextPos) setPin("");
+  };
+
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="employee-form-title" className="w-full max-w-lg rounded-xl border border-[#33373E] bg-[#24272C] text-[#E6E8EC] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#33373E] px-5 py-4">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="employee-form-title" className="w-full max-w-md rounded-xl border border-[#E5E8EC] bg-white text-[#1F2328] shadow-2xl dark:border-[#33373E] dark:bg-[#24272C] dark:text-[#E6E8EC]">
+        <div className="flex items-center justify-between border-b border-[#E5E8EC] px-5 py-4 dark:border-[#33373E]">
           <h2 id="employee-form-title" className="text-sm font-bold">{employee ? "Edit Employee" : "Add Employee"}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="cursor-pointer text-lg text-slate-400 hover:text-white">×</button>
+          <button type="button" onClick={onClose} aria-label="Close" className="cursor-pointer text-lg text-slate-400 hover:text-slate-700 dark:hover:text-white">×</button>
         </div>
-        <form className="space-y-3.5 p-5 text-xs" onSubmit={(event) => {
+        <form className="space-y-3.5 p-5 text-xs" noValidate onSubmit={(event) => {
           event.preventDefault();
-          onSave({ name: name.trim(), phone: phone.trim(), login: login.trim(), email: email.trim().toLowerCase(), position, role, status, pin });
+          if (!name.trim() || duplicatePin || (requiresPin && !/^\d{4}$/.test(pin)) || (requiresEmail && !emailValid)) return;
+          const cleanEmail = email.trim().toLowerCase();
+          onSave({
+            name: name.trim(),
+            phone: phone.trim(),
+            login: login.trim() || cleanEmail || name.trim().toLowerCase().replace(/\s+/g, "."),
+            email: hasConsoleAccess ? cleanEmail : "",
+            position,
+            role: employee?.role ?? "employee",
+            status,
+            pin: requiresPin ? pin : "",
+          });
         }}>
-          <div><label htmlFor="employee-name" className={labelClass}>Full name</label><input id="employee-name" required value={name} onChange={(event) => setName(event.target.value)} className={fieldClass} /></div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><label htmlFor="employee-email" className={labelClass}>Login email (optional)</label><input id="employee-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="staff@example.com" className={fieldClass} /></div>
-            <div><label htmlFor="employee-phone" className={labelClass}>Phone number</label><input id="employee-phone" value={phone} onChange={(event) => setPhone(event.target.value)} className={fieldClass} /></div>
+          <div>
+            <label htmlFor="employee-name" className={labelClass}>First and last name</label>
+            <input id="employee-name" required value={name} onChange={(event) => setName(event.target.value)} placeholder="Juan Dela Cruz" className={fieldClass} />
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><label htmlFor="employee-login" className={labelClass}>Login username</label><input id="employee-login" required value={login} onChange={(event) => setLogin(event.target.value)} className={fieldClass} /></div>
-            <div><label htmlFor="employee-role" className={labelClass}>System role</label><select id="employee-role" value={role} onChange={(event) => setRole(event.target.value as "tenant_owner" | "employee")} className={fieldClass}><option value="employee">Employee</option><option value="tenant_owner">Co-Owner / Tenant Owner</option></select></div>
+          <div>
+            <label htmlFor="employee-phone" className={labelClass}>Phone number</label>
+            <input id="employee-phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+63 9XX XXX XXXX" className={fieldClass} />
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><label htmlFor="employee-pin" className={labelClass}>4-digit PIN</label><input id="employee-pin" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} className={`${fieldClass} font-mono`} /></div>
-            <div><label htmlFor="employee-position" className={labelClass}>Position</label><select id="employee-position" required value={position} onChange={(event) => setPosition(event.target.value)} className={fieldClass}>{positions.map((entry) => <option key={entry.id} value={entry.title}>{entry.title}</option>)}</select></div>
+          <div>
+            <label htmlFor="employee-position" className={labelClass}>Position</label>
+            <select id="employee-position" required value={position} onChange={(event) => selectPosition(event.target.value)} className={fieldClass}>
+              {positions.map((entry) => <option key={entry.id} value={entry.title}>{entry.title}</option>)}
+            </select>
+            {selectedPosition && <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{positionAccessSummary(selectedPosition)}</p>}
           </div>
-          <div><label htmlFor="employee-status" className={labelClass}>Status</label><select id="employee-status" value={status} onChange={(event) => setStatus(event.target.value as "active" | "suspended")} className={fieldClass}><option value="active">Active</option><option value="suspended">Suspended</option></select></div>
+          {requiresPin && (
+            <div className="space-y-3 rounded-lg border border-[#E5E8EC] p-3 dark:border-[#33373E]">
+              <h3 className="text-xs font-bold text-[#1F2328] dark:text-[#E6E8EC]">Access to the Point of Sale</h3>
+              <div>
+                <label htmlFor="employee-pin" className={labelClass}>4-digit PIN code</label>
+                <input id="employee-pin" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="0000" className={`${fieldClass} font-mono tracking-[0.3em]`} />
+                {duplicatePin && <p className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">This 4-digit PIN is already assigned to {duplicatePin.name}</p>}
+              </div>
+            </div>
+          )}
+
+          {hasConsoleAccess && (
+            <div className="space-y-3 rounded-lg border border-[#E5E8EC] p-3 dark:border-[#33373E]">
+              <h3 className="text-xs font-bold text-[#1F2328] dark:text-[#E6E8EC]">Management console login</h3>
+              <div>
+                <label htmlFor="employee-email" className={labelClass}>Email</label>
+                <input id="employee-email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="staff@example.com" className={fieldClass} />
+                {email.trim() && !emailValid && <p className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">Enter a valid email address</p>}
+              </div>
+              <div>
+                <label htmlFor="employee-login" className={labelClass}>Login username</label>
+                <input id="employee-login" value={login} onChange={(event) => setLogin(event.target.value)} placeholder="Auto-generated from the email" className={fieldClass} />
+              </div>
+              {employee && (
+                <div>
+                  <label htmlFor="employee-status" className={labelClass}>Status</label>
+                  <select id="employee-status" value={status} onChange={(event) => setStatus(event.target.value as "active" | "suspended")} className={fieldClass}><option value="active">Active</option><option value="suspended">Suspended</option></select>
+                </div>
+              )}
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {employee && employee.email && email.trim().toLowerCase() === employee.email.toLowerCase()
+                  ? "This employee signs in with this email and receives the Position permissions automatically."
+                  : "We send a sign-in invitation to this email with the Position permissions already applied."}
+              </p>
+            </div>
+          )}
+
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} className="cursor-pointer rounded-md border border-[#3E434C] px-3 py-2 text-xs font-medium text-slate-300 hover:bg-[#33373E]">Cancel</button>
-            <button type="submit" disabled={!name.trim() || !login.trim() || !/^\d{4}$/.test(pin)} className="cursor-pointer rounded-md bg-[#0077FF] px-4 py-2 text-xs font-bold text-white hover:bg-[#0067DF] disabled:cursor-not-allowed disabled:opacity-50">Save</button>
+            <button type="button" onClick={onClose} className="cursor-pointer rounded-md border border-[#E5E8EC] px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-[#3E434C] dark:text-slate-300 dark:hover:bg-[#33373E]">Cancel</button>
+            <button type="submit" disabled={!name.trim() || Boolean(duplicatePin) || (requiresPin && !/^\d{4}$/.test(pin)) || (requiresEmail && !emailValid)} className="cursor-pointer rounded-md bg-[#0077FF] px-4 py-2 text-xs font-bold text-white hover:bg-[#0067DF] disabled:cursor-not-allowed disabled:opacity-50">Save</button>
           </div>
         </form>
       </div>

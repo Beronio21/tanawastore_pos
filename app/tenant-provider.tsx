@@ -16,10 +16,12 @@ export async function TenantProvider({ children }: { children: ReactNode }) {
       value={{
         role: tenant.role,
         isPlatformAdmin: tenant.isPlatformAdmin,
+        tenantId: tenant.tenantId,
         tenantName: tenant.tenantName ?? "",
         employeeName: tenant.employeeName,
         positionTitle: tenant.positionTitle,
         permissions: tenant.permissions,
+        consoleAccess: tenant.consoleAccess,
         membershipStatus: tenant.membershipStatus,
         tenantStatus: tenant.tenantStatus === "suspended" ? "suspended" : "active",
       }}

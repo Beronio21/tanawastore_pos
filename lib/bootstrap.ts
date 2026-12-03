@@ -7,6 +7,8 @@
  */
 import {
   INITIAL_CONSOLE_STATE,
+  type AccessLevel,
+  type ConsoleAccessArea,
   type ConsoleState,
   type Customer,
   type Employee,
@@ -14,12 +16,14 @@ import {
   type FinanceTransaction,
   type KdsTicket,
   type MenuItem,
+  type PositionRole,
   type Receipt,
   type Register,
   type StockItem,
   type StockMovement,
+  type UserSession,
 } from "./console-data";
-import type { PermissionSet } from "./rbac";
+import { consoleAccessFromStructured, type PermissionSet, type StructuredConsolePermissions } from "./rbac";
 import { tenantStorageKeys } from "./tenant-keys";
 import { applyReceiptMutation, readQueue } from "./offline-sync";
 
@@ -47,16 +51,31 @@ export type BootstrapResponse = {
   } | null;
   locations?: { id: string; name: string; address: string; registerLogin: string | null }[];
   registers?: { id: string; title: string; locationId: string; login: string; locationName?: string }[];
-  positions?: { id: string; title: string; permissions?: Record<string, unknown> }[];
+  positions?: {
+    id: string;
+    title: string;
+    color?: string | null;
+    isSystem?: boolean;
+    posPermissions?: { posAccess?: boolean; editAllOrders?: boolean; orderAdministration?: boolean } | null;
+    consolePermissions?: Record<string, "none" | "view" | "full"> | null;
+    integrationsPermissions?: { appInstallation?: boolean; courier?: boolean } | null;
+    permissions?: Record<string, unknown>;
+  }[];
   employees?: {
     id: string;
     name: string;
+    phone?: string | null;
     email?: string | null;
+    login?: string | null;
     role?: "tenant_owner" | "employee";
     status?: "active" | "suspended";
     pin: string;
     positionId: string | null;
     positionTitle?: string | null;
+    lastLoginAt?: Timestamp;
+  }[];
+  userSessions?: {
+    id: string; employeeId: string | null; user: string; device: string; browser: string; ip: string; loginAt: Timestamp;
   }[];
   categories?: { id: string; name: string; type: "product" | "ingredient" }[];
   catalogItems?: {
@@ -269,23 +288,82 @@ export function applyBootstrap(base: ConsoleState, payload: BootstrapResponse): 
     }));
   }
 
+  const positions = payload.positions ?? [];
+  if (positions.length) {
+    state.positions = positions.map((position): PositionRole => {
+      const consolePermissions = (position.consolePermissions ?? {}) as StructuredConsolePermissions;
+      const flat = position.permissions ?? {};
+      // Older rows only carried the flat `permissions` mirror; treat an
+      // all-`none` matrix as unbackfilled and derive the console from it.
+      const hasStructured =
+        Object.values(consolePermissions).some((level) => level && level !== "none") ||
+        !Object.values(flat).some((value) => value === true);
+      const legacyConsole: Record<ConsoleAccessArea, AccessLevel> = {
+        reports: flat.reports === true ? "Full access" : "Without access",
+        finances: flat.finances === true ? "Full access" : "Without access",
+        menu: flat.menu === true ? "Full access" : "Without access",
+        inventory: flat.inventory === true ? "Full access" : "Without access",
+        marketing: flat.marketing === true ? "Full access" : "Without access",
+        accessSettings: flat.accessSettings === true ? "Full access" : "Without access",
+        accountSettings: flat.accountSettings === true ? "Full access" : "Without access",
+        securitySettings: flat.securitySettings === true ? "Full access" : "Without access",
+      };
+      const posPermissions = position.posPermissions ?? {};
+      return {
+        id: position.id,
+        title: position.title,
+        color: position.color || "#0077FF",
+        systemRole: Boolean(position.isSystem) || position.title === "Owner",
+        posAccess: posPermissions.posAccess === true || flat.posAccess === true,
+        editAllOrders: Boolean(posPermissions.editAllOrders) || flat.editAllOrders === true,
+        orderAdministration: Boolean(posPermissions.orderAdministration) || flat.orderAdministration === true,
+        consoleAccess: hasStructured ? consoleAccessFromStructured(consolePermissions) : legacyConsole,
+        appInstallation: Boolean(position.integrationsPermissions?.appInstallation),
+        courier: Boolean(position.integrationsPermissions?.courier),
+        payroll: { perHour: 0, perShift: 0, perMonth: 0, commissionRates: [] },
+      };
+    });
+  }
+
   const employees = payload.employees ?? [];
   if (employees.length) {
-    state.employees = employees.map((employee): Employee => ({
-      id: employee.id,
-      name: employee.name,
-      initials: employee.name.split(/\s+/).map((part) => part[0] ?? "").join("").slice(0, 2).toUpperCase(),
-      phone: "",
-      login: employee.name.toLowerCase().replace(/[^a-z0-9]+/g, "."),
-      email: employee.email ?? undefined,
-      role: employee.role ?? "employee",
-      status: employee.status ?? "active",
-      pin: employee.pin,
-      position: employee.positionTitle ?? payload.positions?.find((position) => position.id === employee.positionId)?.title ?? "Cashier",
-      dotColor: "#1A73E8",
-      lastLogin: "",
+    const positionById = new Map((payload.positions ?? []).map((position) => [position.id, position]));
+    state.employees = employees.map((employee): Employee => {
+      const login = employee.login?.trim() || employee.email?.trim() || (employee.role === "tenant_owner" ? "" : "POS PIN only");
+      const dotColor = employee.role === "tenant_owner" ? "#D946EF" : "#1A73E8";
+      return {
+        id: employee.id,
+        name: employee.name,
+        initials: employee.name.split(/\s+/).map((part) => part[0] ?? "").join("").slice(0, 2).toUpperCase(),
+        phone: employee.phone ?? "",
+        login,
+        email: employee.email ?? undefined,
+        role: employee.role ?? "employee",
+        status: employee.status ?? "active",
+        pin: employee.pin,
+        position: employee.positionTitle ?? positionById.get(employee.positionId ?? "")?.title ?? "Cashier",
+        dotColor,
+        lastLogin: employee.lastLoginAt
+          ? new Date(employee.lastLoginAt).toLocaleString("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })
+          : "",
+      };
+    });
+    state.currentStaffId = payload.employeeId && employees.some((employee) => employee.id === payload.employeeId)
+      ? payload.employeeId
+      : employees[0].id;
+  }
+
+  const sessions = payload.userSessions ?? [];
+  if (sessions.length) {
+    state.userSessions = sessions.map((session): UserSession => ({
+      id: session.id,
+      employeeId: session.employeeId ?? "",
+      user: session.user,
+      device: session.device,
+      browser: session.browser,
+      ip: session.ip,
+      loginTime: session.loginAt ? new Date(session.loginAt).toLocaleString() : "",
     }));
-    state.currentStaffId = employees[0].id;
   }
 
   const accounts = payload.financeAccounts ?? [];

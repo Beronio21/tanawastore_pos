@@ -1,5 +1,79 @@
 /** Position-based role access control for the console and POS terminal. */
-import type { AccessLevel, PositionRole } from "./console-data";
+import type { AccessLevel, ConsoleAccessArea, PositionRole } from "./console-data";
+
+export type StructuredAccessLevel = "none" | "view" | "full";
+export type StructuredConsolePermissions = Partial<Record<ConsoleAccessArea, StructuredAccessLevel>>;
+
+export const CONSOLE_ACCESS_AREAS: ConsoleAccessArea[] = [
+  "reports",
+  "finances",
+  "menu",
+  "inventory",
+  "marketing",
+  "accessSettings",
+  "accountSettings",
+  "securitySettings",
+];
+
+const STRUCTURED_TO_ACCESS: Record<StructuredAccessLevel, AccessLevel> = {
+  none: "Without access",
+  view: "View only",
+  full: "Full access",
+};
+
+const ACCESS_TO_STRUCTURED: Record<AccessLevel, StructuredAccessLevel> = {
+  "Without access": "none",
+  "View only": "view",
+  "Full access": "full",
+};
+
+/** Convert a persisted `consolePermissions` matrix into the console's AccessLevel map. */
+export function consoleAccessFromStructured(
+  structured: StructuredConsolePermissions | null | undefined,
+): Record<ConsoleAccessArea, AccessLevel> {
+  return Object.fromEntries(
+    CONSOLE_ACCESS_AREAS.map((area) => [area, STRUCTURED_TO_ACCESS[structured?.[area] ?? "none"]]),
+  ) as Record<ConsoleAccessArea, AccessLevel>;
+}
+
+/** Convert the console's AccessLevel map into the persisted `consolePermissions` matrix. */
+export function structuredFromConsoleAccess(
+  access: Record<ConsoleAccessArea, AccessLevel>,
+): Record<ConsoleAccessArea, StructuredAccessLevel> {
+  return Object.fromEntries(
+    CONSOLE_ACCESS_AREAS.map((area) => [area, ACCESS_TO_STRUCTURED[access[area] ?? "Without access"]]),
+  ) as Record<ConsoleAccessArea, StructuredAccessLevel>;
+}
+
+/** Derive the flat server permission flags from a structured console matrix. */
+export function permissionsFromStructuredConsole(
+  structured: StructuredConsolePermissions | null | undefined,
+): PermissionSet {
+  const level = (area: ConsoleAccessArea) => structured?.[area] ?? "none";
+  const granted = (area: ConsoleAccessArea) => level(area) === "full" || level(area) === "view";
+  return {
+    canViewReports: granted("reports"),
+    canViewFinances: granted("finances"),
+    canEditMenu: level("menu") === "full",
+    canManageInventory: level("inventory") === "full",
+    canManageMarketing: level("marketing") === "full",
+    canManageAccess: level("accessSettings") === "full",
+    canEditSettings: level("accountSettings") === "full" || level("securitySettings") === "full",
+    canRefundOrders: false,
+    canApplyDiscounts: false,
+  };
+}
+
+/** Section → position console area used by the route guard and sidebar. */
+export const SECTION_CONSOLE_AREA: Record<string, ConsoleAccessArea | undefined> = {
+  reports: "reports",
+  finances: "finances",
+  menu: "menu",
+  calculations: "inventory",
+  marketing: "marketing",
+  access: "accessSettings",
+  settings: "accountSettings",
+};
 
 export type PermissionFlag =
   | "canViewReports"
@@ -118,4 +192,51 @@ export function filterNavSectionsByPermissions<T extends { id: string }>(
   permissions: PermissionSet,
 ): T[] {
   return sections.filter((section) => canSeeSectionWithPermissions(role, permissions, section.id));
+}
+
+/** Resolve the persisted access level for a sidebar section id. */
+export function structuredLevelForSection(
+  consoleAccess: StructuredConsolePermissions | null | undefined,
+  sectionId: string,
+): StructuredAccessLevel | null {
+  if (!consoleAccess) return null;
+  const area = SECTION_CONSOLE_AREA[sectionId];
+  if (!area) return null;
+  const level = consoleAccess[area];
+  if (level) return level;
+  if (area === "accountSettings") return consoleAccess.securitySettings ?? "none";
+  return "none";
+}
+
+/** Sidebar/route visibility: a section with any structured level except none shows. */
+export function canSeeSectionWithAccess(
+  role: "admin" | "tenant_owner" | "employee",
+  permissions: PermissionSet,
+  consoleAccess: StructuredConsolePermissions | null | undefined,
+  sectionId: string,
+): boolean {
+  if (role === "admin" || role === "tenant_owner") return true;
+  if (sectionId === "get-started" || sectionId === "applications") return true;
+  const level = structuredLevelForSection(consoleAccess, sectionId);
+  if (level) return level !== "none";
+  return canSeeSectionWithPermissions(role, permissions, sectionId);
+}
+
+/** True when the position may see a section but must not create/edit/delete. */
+export function isSectionViewOnly(
+  role: "admin" | "tenant_owner" | "employee",
+  consoleAccess: StructuredConsolePermissions | null | undefined,
+  sectionId: string,
+): boolean {
+  if (role !== "employee") return false;
+  return structuredLevelForSection(consoleAccess, sectionId) === "view";
+}
+
+export function filterNavSectionsByAccess<T extends { id: string }>(
+  sections: T[],
+  role: "admin" | "tenant_owner" | "employee",
+  permissions: PermissionSet,
+  consoleAccess: StructuredConsolePermissions | null | undefined,
+): T[] {
+  return sections.filter((section) => canSeeSectionWithAccess(role, permissions, consoleAccess, section.id));
 }

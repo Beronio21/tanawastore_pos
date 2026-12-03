@@ -92,11 +92,27 @@ async function main() {
   }
 
   const positions = Array.isArray(state.positions) ? state.positions : [];
+  const accessLevel = (value: string) => value === "Full access" ? "full" as const : value === "View only" ? "view" as const : "none" as const;
   for (const position of positions) {
+    const consolePermissions = Object.fromEntries(
+      Object.entries(position.consoleAccess).map(([area, level]) => [area, accessLevel(level)]),
+    ) as typeof schema.positions.$inferInsert["consolePermissions"];
     await db.insert(schema.positions).values({
       id: position.id,
       tenantId: DEMO_TENANT_ID,
       title: position.title,
+      color: position.color,
+      isSystem: position.systemRole,
+      posPermissions: {
+        posAccess: position.posAccess,
+        editAllOrders: position.editAllOrders,
+        orderAdministration: position.orderAdministration,
+      },
+      consolePermissions,
+      integrationsPermissions: {
+        appInstallation: position.appInstallation,
+        courier: position.courier,
+      },
       permissions: {
         posAccess: position.posAccess,
         ...Object.fromEntries(
@@ -110,6 +126,10 @@ async function main() {
     id: DEMO_OWNER_ID,
     tenantId: DEMO_TENANT_ID,
     name: state.employees[0]?.name ?? "Philip Venje Beronio",
+    phone: state.employees[0]?.phone ?? null,
+    email: state.employees[0]?.email ?? null,
+    login: state.employees[0]?.login ?? null,
+    role: "tenant_owner",
     pin: "0000",
     positionId: positions.find((position) => position.title === "Owner")?.id ?? null,
   }).onConflictDoUpdate({

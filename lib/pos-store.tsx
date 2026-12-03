@@ -136,20 +136,35 @@ type NewEmployee = {
 function persistEmployeeMembership(input: {
   id: string;
   name: string;
+  phone?: string;
   email?: string;
   login?: string;
   position: string;
+  positionId?: string;
   role?: "tenant_owner" | "employee";
   status?: "active" | "suspended";
   pin: string;
 }) {
   if (typeof fetch !== "function") return;
-  void fetch("/api/v1/access/members", {
+  void fetch("/api/v1/employees", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
   }).catch(() => {
     // Offline/local mode: the queued local state syncs on reconnect.
+  });
+}
+
+/** Best-effort persistence of the position permission matrix to PostgreSQL. */
+function persistPosition(id: string | null, input: PositionInput, localId: string) {
+  if (typeof fetch !== "function") return;
+  const body = JSON.stringify({ id: localId, ...input, systemRole: false });
+  void fetch(id ? `/api/v1/positions/${encodeURIComponent(id)}` : "/api/v1/positions", {
+    method: id ? "PATCH" : "POST",
+    headers: { "content-type": "application/json" },
+    body,
+  }).catch(() => {
+    // Offline/local mode: the local snapshot remains authoritative.
   });
 }
 
@@ -220,6 +235,7 @@ type Actions = {
   setActiveEmployee: (id: string) => void;
   lockPosTerminal: () => void;
   unlockPosWithPin: (pin: string) => boolean;
+  unlockPosWithEmployee: (employeeId: string) => boolean;
   unlockPosWithRegisterPassword: (password: string) => boolean;
   markReportsViewed: () => void;
   toggleNetworkMode: () => void;
@@ -740,8 +756,24 @@ export function PosStoreProvider({
       lockPosTerminal: () => update((draft) => { draft.posLocked = true; }),
 
       unlockPosWithPin: (pin) => {
-        const employee = stateRef.current.employees.find(
+        const snapshot = stateRef.current;
+        const employee = snapshot.employees.find(
           (entry) => entry.pin === pin && entry.status !== "suspended",
+        );
+        if (!employee) return false;
+        const position = snapshot.positions.find((entry) => entry.title === employee.position);
+        if (position && !position.posAccess) return false;
+        update((draft) => {
+          draft.currentStaffId = employee.id;
+          draft.posLocked = false;
+        });
+        showToast(`Unlocked — welcome, ${employee.name}!`, "success");
+        return true;
+      },
+
+      unlockPosWithEmployee: (employeeId) => {
+        const employee = stateRef.current.employees.find(
+          (entry) => entry.id === employeeId && entry.status !== "suspended",
         );
         if (!employee) return false;
         update((draft) => {
@@ -2210,11 +2242,12 @@ export function PosStoreProvider({
 
       createEmployee: ({ name, phone = "", login, email, position, role = "employee", status = "active", pin }) => {
         const cleanName = name.trim();
-        if (!cleanName || !/^\d{4}$/.test(pin)) {
+        const requiresPin = stateRef.current.positions.find((entry) => entry.title === position)?.posAccess !== false;
+        if (!cleanName || (requiresPin && !/^\d{4}$/.test(pin))) {
           showToast("Enter an employee name and a valid 4-digit PIN.", "info");
           return;
         }
-        if (stateRef.current.employees.some((entry) => entry.pin === pin)) {
+        if (pin && stateRef.current.employees.some((entry) => entry.pin === pin)) {
           showToast("That 4-digit PIN is already used by another employee.", "info");
           return;
         }
@@ -2243,16 +2276,18 @@ export function PosStoreProvider({
           };
           draft.employees.push(employee);
         });
-        persistEmployeeMembership({ id: employeeId, name: cleanName, email, login, position, role, status, pin });
+        const positionId = stateRef.current.positions.find((entry) => entry.title === position)?.id;
+        persistEmployeeMembership({ id: employeeId, name: cleanName, phone, email, login, position, positionId, role, status, pin });
         showToast(`Employee "${cleanName}" added.`, "success");
       },
 
       updateEmployee: (id, input) => {
         const name = input.name.trim();
-        if (!name || !/^\d{4}$/.test(input.pin)) return;
+        const requiresPin = stateRef.current.positions.find((entry) => entry.title === input.position)?.posAccess !== false;
+        if (!name || (requiresPin && !/^\d{4}$/.test(input.pin))) return;
         const existing = stateRef.current.employees.find((employee) => employee.id === id);
         if (!existing) return;
-        if (stateRef.current.employees.some((entry) => entry.id !== id && entry.pin === input.pin)) {
+        if (input.pin && stateRef.current.employees.some((entry) => entry.id !== id && entry.pin === input.pin)) {
           showToast("That 4-digit PIN is already used by another employee.", "info");
           return;
         }
@@ -2273,7 +2308,8 @@ export function PosStoreProvider({
             if (session.employeeId === id) session.user = name;
           });
         });
-        persistEmployeeMembership({ id, name, email: input.email, login: input.login, position: input.position, role: input.role, status: input.status, pin: input.pin });
+        const positionId = stateRef.current.positions.find((entry) => entry.title === input.position)?.id;
+        persistEmployeeMembership({ id, name, phone: input.phone, email: input.email, login: input.login, position: input.position, positionId, role: input.role, status: input.status, pin: input.pin });
         showToast(`Employee "${name}" updated.`, "success");
       },
 
@@ -2515,6 +2551,7 @@ export function PosStoreProvider({
             })),
           },
         };
+        const targetId = id ?? uid("role");
         update((draft) => {
           if (existing && id) {
             const position = draft.positions.find((entry) => entry.id === id);
@@ -2525,9 +2562,10 @@ export function PosStoreProvider({
               if (employee.position === previousTitle) employee.position = title;
             });
           } else {
-            draft.positions.push({ ...cleanInput, id: uid("role"), systemRole: false });
+            draft.positions.push({ ...cleanInput, id: targetId, systemRole: false });
           }
         });
+        persistPosition(id, cleanInput, targetId);
         showToast(`Position "${title}" saved.`, "success");
       },
 

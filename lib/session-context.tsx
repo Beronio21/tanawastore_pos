@@ -8,15 +8,18 @@
  */
 import { createContext, useContext, type ReactNode } from "react";
 import { fullPermissions, type SystemRole } from "./auth-roles";
-import type { PermissionSet } from "./rbac";
+import type { PermissionSet, StructuredConsolePermissions } from "./rbac";
 
 export type SessionContextValue = {
   role: SystemRole;
   isPlatformAdmin: boolean;
+  tenantId?: string;
   tenantName: string;
   employeeName: string | null;
   positionTitle: string | null;
   permissions: PermissionSet;
+  /** Raw Position console matrix; null for owners/admins (full access). */
+  consoleAccess?: StructuredConsolePermissions | null;
   membershipStatus: "active" | "invited" | "suspended" | null;
   tenantStatus: "active" | "suspended" | null;
 };
@@ -24,10 +27,12 @@ export type SessionContextValue = {
 export const DEFAULT_SESSION: SessionContextValue = {
   role: "tenant_owner",
   isPlatformAdmin: false,
+  tenantId: "personal_demo",
   tenantName: "",
   employeeName: null,
   positionTitle: null,
   permissions: fullPermissions(),
+  consoleAccess: null,
   membershipStatus: "active",
   tenantStatus: "active",
 };

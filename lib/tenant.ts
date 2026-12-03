@@ -20,7 +20,8 @@ import {
   type MembershipStatus,
   type SystemRole,
 } from "./auth-roles";
-import type { PermissionSet } from "./rbac";
+import { permissionsFromStructuredConsole, type PermissionSet, type StructuredConsolePermissions } from "./rbac";
+import { claimEmployeeMembership } from "./owner-sync";
 import {
   ONBOARDING_COOKIE,
   REGISTER_COOKIE,
@@ -55,6 +56,8 @@ export type TenantContext = {
   positionId: string | null;
   positionTitle: string | null;
   permissions: PermissionSet;
+  /** Raw Position console matrix; null for owners/admins (full access). */
+  consoleAccess: StructuredConsolePermissions | null;
   membershipStatus: MembershipStatus | null;
   tenantStatus: string | null;
   /** True when the caller is a paired register device rather than a Clerk user. */
@@ -230,6 +233,7 @@ export async function getServerTenantContext(): Promise<TenantContext> {
     positionId: null,
     positionTitle: null,
     permissions: fullPermissions(),
+    consoleAccess: null,
     membershipStatus: null,
     tenantStatus: null,
     registerSession: null,
@@ -276,6 +280,15 @@ export async function getServerTenantContext(): Promise<TenantContext> {
     }
 
     if (rows.length === 0) {
+      // An employee added with an email address but never signed in before
+      // memberships were created: bind the Clerk user to that store so the
+      // Position's console/POS permissions apply on this first sign-in.
+      if (!email) email = await primaryEmail();
+      const claimed = await claimEmployeeMembership(db, userId, email);
+      if (claimed) rows = [claimed];
+    }
+
+    if (rows.length === 0) {
       // Legacy owners created a tenants row before memberships existed.
       const [owned] = await db
         .select()
@@ -319,6 +332,7 @@ export async function getServerTenantContext(): Promise<TenantContext> {
     let positionId: string | null = null;
     let positionTitle: string | null = null;
     let positionPermissions: Record<string, unknown> | null = null;
+    let positionConsolePermissions: Record<string, "none" | "view" | "full"> | null = null;
 
     const [employee] = await db
       .select()
@@ -349,6 +363,7 @@ export async function getServerTenantContext(): Promise<TenantContext> {
         if (position) {
           positionTitle = position.title;
           positionPermissions = position.permissions;
+          positionConsolePermissions = position.consolePermissions;
         }
       }
     }
@@ -364,8 +379,11 @@ export async function getServerTenantContext(): Promise<TenantContext> {
       positionId,
       positionTitle,
       permissions: role === "employee"
-        ? permissionsForRole("employee", positionPermissions)
+        ? positionConsolePermissions && Object.values(positionConsolePermissions).some((level) => level !== "none")
+          ? permissionsFromStructuredConsole(positionConsolePermissions)
+          : permissionsForRole("employee", positionPermissions)
         : fullPermissions(),
+      consoleAccess: role === "employee" ? positionConsolePermissions : null,
       membershipStatus: membership.status,
       tenantStatus: tenantRow?.status ?? null,
     };
@@ -408,6 +426,7 @@ export async function getRequestTenantContext(rawCookie?: string | null): Promis
       positionId: null,
       positionTitle: null,
       permissions: { ...DEFAULT_CASHIER_PERMISSIONS },
+      consoleAccess: null,
       membershipStatus: "active",
       tenantStatus: null,
       registerSession,

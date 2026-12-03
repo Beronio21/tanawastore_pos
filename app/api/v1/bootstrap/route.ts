@@ -4,6 +4,7 @@ import { getDb, hasDatabase, schema } from "@/db";
 import { REGISTER_COOKIE, cookieFromRequest, getRequestTenantContext } from "@/lib/tenant";
 import type { BootstrapResponse } from "@/lib/bootstrap";
 import { normalizePlanId } from "@/lib/plans";
+import { syncOwnerIdentity, touchEmployeeLogin } from "@/lib/owner-sync";
 
 /** Hydrated workspace bootstrap for /manage, /pos and /pos/kitchen. */
 export async function GET(request: Request) {
@@ -28,6 +29,14 @@ export async function GET(request: Request) {
   }
 
   const [tenantRow] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, tenant.tenantId)).limit(1);
+  // Owners always see their real Clerk name/email instead of the seed slug.
+  if (tenant.role !== "employee") {
+    await syncOwnerIdentity(db, tenant.tenantId, tenantRow?.name ?? "");
+  } else {
+    // Invited staff (Manager, Storekeeper, Marketer) resolve their tenant and
+    // Position permissions in `getServerTenantContext`; stamp the login here.
+    await touchEmployeeLogin(db, tenant.tenantId, tenant.employeeId);
+  }
   const onboardingRequired = !tenant.registerSession && !tenantRow?.onboardingCompleted;
   if (onboardingRequired) {
     return NextResponse.json<BootstrapResponse>({
@@ -62,6 +71,7 @@ export async function GET(request: Request) {
     accountRows,
     transactionRows,
     kitchenRows,
+    sessionRows,
   ] = await Promise.all([
     db.select().from(schema.tenantSettings).where(eq(schema.tenantSettings.tenantId, tenant.tenantId)).limit(1),
     db.select().from(schema.locations).where(eq(schema.locations.tenantId, tenant.tenantId)),
@@ -79,6 +89,7 @@ export async function GET(request: Request) {
     db.select().from(schema.financeAccounts).where(eq(schema.financeAccounts.tenantId, tenant.tenantId)),
     db.select().from(schema.financeTransactions).where(eq(schema.financeTransactions.tenantId, tenant.tenantId)),
     db.select().from(schema.kitchenTickets).where(eq(schema.kitchenTickets.tenantId, tenant.tenantId)),
+    db.select().from(schema.userSessions).where(eq(schema.userSessions.tenantId, tenant.tenantId)),
   ]);
 
   const locationNames = new Map(locationRows.map((location) => [location.id, location.name]));
@@ -121,16 +132,37 @@ export async function GET(request: Request) {
       login: row.login,
       locationName: locationNames.get(row.locationId),
     })),
-    positions: positionRows.map((row) => ({ id: row.id, title: row.title, permissions: row.permissions })),
+    positions: positionRows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      color: row.color,
+      isSystem: row.isSystem,
+      posPermissions: row.posPermissions,
+      consolePermissions: row.consolePermissions,
+      integrationsPermissions: row.integrationsPermissions,
+      permissions: row.permissions,
+    })),
     employees: employeeRows.map((row) => ({
       id: row.id,
       name: row.name,
+      phone: row.phone,
       email: row.email,
+      login: row.login,
       role: row.role,
       status: row.status,
       pin: row.pin,
       positionId: row.positionId,
       positionTitle: row.positionId ? positionTitles.get(row.positionId) ?? null : null,
+      lastLoginAt: row.lastLoginAt,
+    })),
+    userSessions: sessionRows.map((row) => ({
+      id: row.id,
+      employeeId: row.employeeId,
+      user: row.user,
+      device: row.device,
+      browser: row.browser,
+      ip: row.ip,
+      loginAt: row.loginAt,
     })),
     categories: categoryRows.map((row) => ({ id: row.id, name: row.name, type: row.type })),
     catalogItems: itemRows.map((row) => ({

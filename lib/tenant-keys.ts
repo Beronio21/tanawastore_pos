@@ -40,5 +40,7 @@ export function tenantStorageKeys(tenantId: string) {
     state: `tanawa_pos_state_${tenantId}`,
     queue: `tanawa_pos_queue_${tenantId}`,
     tenant: `tanawa_tenant_${tenantId}`,
+    /** Unlocked register operator, kept in sessionStorage for this tab only. */
+    staffSession: `tanawa_pos_staff_session_${tenantId}`,
   };
 }

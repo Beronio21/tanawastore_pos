@@ -10,6 +10,17 @@ async function enterPin(page: Page, pin: string) {
   }
 }
 
+/** A fresh POS tab opens locked; unlock it with the owner PIN when needed. */
+async function unlockOwnerIfLocked(page: Page) {
+  const subtitle = page.getByText("Enter your 4-digit PIN to unlock register");
+  if (await subtitle.isVisible().catch(() => false)) await enterPin(page, "0000");
+}
+
+async function lockIfUnlocked(page: Page) {
+  const lock = page.getByRole("button", { name: "Lock", exact: true });
+  if (await lock.isVisible().catch(() => false)) await lock.click();
+}
+
 test("sidebar locks to one store and never renders the Clerk org switcher", async ({ page }) => {
   await page.goto("/manage/access/employees");
   await ready(page);
@@ -29,13 +40,14 @@ test("employee role + position save, and a suspended PIN is rejected by the POS"
 
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Add Employee" })).toBeVisible();
-  await page.getByLabel("Full name").fill("Nina Santos");
-  await page.getByLabel("Login email (optional)").fill("nina@tanawa.test");
-  await page.getByLabel("Login username").fill("nina.santos");
-  await page.getByLabel("4-digit PIN").fill("2468");
-  await page.getByLabel("System role").selectOption("employee");
+  await page.getByLabel("First and last name").fill("Nina Santos");
+  await page.getByLabel("Phone number").fill("+63 917 555 0192");
   await page.getByLabel("Position").selectOption("Manager");
-  await page.getByLabel("Status", { exact: true }).selectOption("active");
+  // Manager has console access and POS access, so both sections are shown
+  // without any manual toggle.
+  await expect(page.getByRole("heading", { name: "Management console login" })).toBeVisible();
+  await page.getByLabel("Email", { exact: true }).fill("nina.santos@example.com");
+  await page.getByLabel("4-digit PIN code").fill("2468");
   await page.getByRole("button", { name: "Save", exact: true }).click();
 
   const row = page.getByRole("row").filter({ hasText: "Nina Santos" });
@@ -46,7 +58,8 @@ test("employee role + position save, and a suspended PIN is rejected by the POS"
   // Active PIN unlocks the register.
   await page.goto("/pos");
   await ready(page);
-  await page.getByRole("button", { name: "Lock", exact: true }).click();
+  await unlockOwnerIfLocked(page);
+  await lockIfUnlocked(page);
   await enterPin(page, "2468");
   await expect(page.getByRole("button", { name: "Lock", exact: true })).toBeVisible();
 
@@ -60,7 +73,7 @@ test("employee role + position save, and a suspended PIN is rejected by the POS"
 
   await page.goto("/pos");
   await ready(page);
-  await page.getByRole("button", { name: "Lock", exact: true }).click();
+  await lockIfUnlocked(page);
   await enterPin(page, "2468");
-  await expect(page.getByText("Incorrect PIN")).toBeVisible();
+  await expect(page.getByText("Invalid PIN or no POS access")).toBeVisible();
 });

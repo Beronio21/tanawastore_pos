@@ -10,6 +10,7 @@ import { Sidebar } from "./Sidebar";
 import { SupportWidget } from "./SupportWidget";
 import { ConsoleModals } from "./Modals";
 import { SyncStatusPill } from "./SyncStatusPill";
+import { ConsoleAccessGuard } from "./AccessGuard";
 import { pageTitleForPath } from "./nav";
 import { useSession } from "@/lib/session-context";
 
@@ -43,7 +44,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
           </div>
           <div className="mx-auto w-full max-w-[1520px] flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:px-8 lg:py-5">
             <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-slate-100 dark:bg-[#2C3036]" />}>
-              {children}
+              <ConsoleAccessGuard>{children}</ConsoleAccessGuard>
             </Suspense>
           </div>
         </main>

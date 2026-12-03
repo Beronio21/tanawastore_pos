@@ -23,6 +23,45 @@ export type TenantStatus = "active" | "suspended";
 export type MembershipRole = "tenant_owner" | "employee";
 export type MembershipStatus = "active" | "invited" | "suspended";
 export type EmployeeStatus = "active" | "suspended";
+export type PositionAccessLevel = "none" | "view" | "full";
+export type PositionSectionKey =
+  | "reports"
+  | "finances"
+  | "menu"
+  | "inventory"
+  | "marketing"
+  | "accessSettings"
+  | "accountSettings"
+  | "securitySettings";
+export type PositionPosPermissions = {
+  posAccess: boolean;
+  editAllOrders: boolean;
+  orderAdministration: boolean;
+};
+export type PositionConsolePermissions = Record<PositionSectionKey, PositionAccessLevel>;
+export type PositionIntegrationsPermissions = {
+  appInstallation: boolean;
+  courier: boolean;
+};
+
+/** Default console matrix for a position with no management access. */
+export const NO_CONSOLE_PERMISSIONS: PositionConsolePermissions = {
+  reports: "none",
+  finances: "none",
+  menu: "none",
+  inventory: "none",
+  marketing: "none",
+  accessSettings: "none",
+  accountSettings: "none",
+  securitySettings: "none",
+};
+
+/** Default POS rights shipped with every new position. */
+export const NO_POS_PERMISSIONS: PositionPosPermissions = {
+  posAccess: false,
+  editAllOrders: false,
+  orderAdministration: false,
+};
 
 export type TenantSettingsPayload = Record<string, unknown>;
 
@@ -118,6 +157,13 @@ export const positions = pgTable(
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
     title: text("title").notNull(),
+    color: text("color").notNull().default("#0077FF"),
+    /** Owner is a locked system role and cannot be deleted or edited. */
+    isSystem: boolean("is_system").notNull().default(false),
+    posPermissions: jsonb("pos_permissions").$type<PositionPosPermissions>().notNull().default(NO_POS_PERMISSIONS),
+    consolePermissions: jsonb("console_permissions").$type<PositionConsolePermissions>().notNull().default(NO_CONSOLE_PERMISSIONS),
+    integrationsPermissions: jsonb("integrations_permissions").$type<PositionIntegrationsPermissions>().notNull().default({ appInstallation: false, courier: false }),
+    /** Flat `PermissionFlag` mirror consumed by server RBAC. */
     permissions: jsonb("permissions").$type<Record<string, boolean>>().notNull().default({}),
   },
   (table) => [index("positions_tenant_idx").on(table.tenantId)],
@@ -130,8 +176,12 @@ export const employees = pgTable(
     tenantId: text("tenant_id").notNull(),
     clerkUserId: text("clerk_user_id"),
     name: text("name").notNull(),
-    /** Optional console login email; PIN-only register staff may omit it. */
+    phone: text("phone"),
+    /** Console login email; PIN-only register staff may omit it. */
     email: text("email"),
+    /** Display login shown in Access → Employees (email or username). */
+    login: text("login"),
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     /** Mirrors the tenant membership role for PIN/console gating. */
     role: text("role").$type<MembershipRole>().notNull().default("employee"),
     status: text("status").$type<EmployeeStatus>().notNull().default("active"),
@@ -341,6 +391,21 @@ export const financeTransactions = pgTable(
   (table) => [index("finance_transactions_tenant_idx").on(table.tenantId)],
 );
 
+export const userSessions = pgTable(
+  "user_sessions",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    employeeId: text("employee_id"),
+    user: text("user").notNull(),
+    device: text("device").notNull().default("POS terminal"),
+    browser: text("browser").notNull().default(""),
+    ip: text("ip").notNull().default(""),
+    loginAt: timestamp("login_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("user_sessions_tenant_idx").on(table.tenantId)],
+);
+
 export type KitchenTicketStatus = "queued" | "preparing" | "ready" | "served";
 
 export const kitchenTickets = pgTable(
@@ -422,6 +487,9 @@ export const tenantSettings = pgTable("tenant_settings", {
 
 export type Tenant = typeof tenants.$inferSelect;
 export type TenantMembershipRow = typeof tenantMemberships.$inferSelect;
+export type PositionRow = typeof positions.$inferSelect;
+export type EmployeeRow = typeof employees.$inferSelect;
+export type UserSessionRow = typeof userSessions.$inferSelect;
 export type NewTenant = typeof tenants.$inferInsert;
 export type LocationRow = typeof locations.$inferSelect;
 export type RegisterRow = typeof registers.$inferSelect;

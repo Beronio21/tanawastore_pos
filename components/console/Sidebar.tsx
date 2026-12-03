@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { UserButton } from "@clerk/nextjs";
 import { usePosStore } from "@/lib/pos-store";
-import { filterNavSectionsByPermissions } from "@/lib/rbac";
+import { filterNavSectionsByAccess } from "@/lib/rbac";
 import { roleBadgeLabel, useSession } from "@/lib/session-context";
 import { NAV_SECTIONS } from "./nav";
 
@@ -72,7 +72,7 @@ function SidebarBody({
   const remaining = remainingSteps(state.onboarding);
   const isTabletsRoute = pathname.startsWith("/manage/access/tablets") || pathname.startsWith("/manage/access/pos");
   const dark = state.theme === "dark";
-  const visibleSections = filterNavSectionsByPermissions(NAV_SECTIONS, session.role, session.permissions);
+  const visibleSections = filterNavSectionsByAccess(NAV_SECTIONS, session.role, session.permissions, session.consoleAccess);
   const storeName = session.tenantName || state.settings.companyName || "TanAwa";
   const badge = roleBadgeLabel(session);
   const [openGroup, setOpenGroup] = useState<string | null>(() => groupForPath(pathname));
