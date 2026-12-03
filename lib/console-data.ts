@@ -1045,13 +1045,13 @@ const INITIAL_POSITIONS: PositionRole[] = [
   {
     id: "role-marketer", title: "Marketer", color: "#0EA5E9", systemRole: false,
     posAccess: false, editAllOrders: false, orderAdministration: false,
-    consoleAccess: consoleRights({ reports: "Full access", marketing: "Full access" }),
+    consoleAccess: consoleRights({ reports: "View only", marketing: "Full access" }),
     appInstallation: false, courier: false,
     payroll: { perHour: 0, perShift: 0, perMonth: 0, commissionRates: [] },
   },
   {
     id: "role-hall-manager", title: "Hall manager", color: "#22C55E", systemRole: false,
-    posAccess: true, editAllOrders: false, orderAdministration: true,
+    posAccess: true, editAllOrders: true, orderAdministration: true,
     consoleAccess: consoleRights(),
     appInstallation: false, courier: false,
     payroll: { perHour: 0, perShift: 0, perMonth: 0, commissionRates: [] },

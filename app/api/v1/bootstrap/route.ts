@@ -5,6 +5,7 @@ import { REGISTER_COOKIE, cookieFromRequest, getRequestTenantContext } from "@/l
 import type { BootstrapResponse } from "@/lib/bootstrap";
 import { normalizePlanId } from "@/lib/plans";
 import { syncOwnerIdentity, touchEmployeeLogin } from "@/lib/owner-sync";
+import { ensureDefaultPositions } from "@/lib/default-positions";
 
 /** Hydrated workspace bootstrap for /manage, /pos and /pos/kitchen. */
 export async function GET(request: Request) {
@@ -37,6 +38,9 @@ export async function GET(request: Request) {
     // Position permissions in `getServerTenantContext`; stamp the login here.
     await touchEmployeeLogin(db, tenant.tenantId, tenant.employeeId);
   }
+  // Every tenant gets the six standard positions; repairs legacy Owner rows
+  // that still evaluate to "Without access" before positions are read below.
+  await ensureDefaultPositions(db, tenant.tenantId);
   const onboardingRequired = !tenant.registerSession && !tenantRow?.onboardingCompleted;
   if (onboardingRequired) {
     return NextResponse.json<BootstrapResponse>({

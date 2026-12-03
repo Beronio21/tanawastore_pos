@@ -153,16 +153,22 @@ export const NAV_SECTIONS: NavSection[] = [
 
 /** Resolve the current page label for the mobile header and breadcrumbs. */
 export function pageTitleForPath(pathname: string): string {
-  if (pathname.startsWith("/manage/access/tablets") || pathname.startsWith("/manage/access/pos")) return "Tablets";
+  // `/manage/access/pos*` device pages map to Tablets, but the `/pos` prefix
+  // must not swallow `/manage/access/positions`.
+  const isPosDevicePath = pathname === "/manage/access/pos" || pathname.startsWith("/manage/access/pos/");
+  const isTabletPath =
+    pathname === "/manage/access/tablets" ||
+    pathname.startsWith("/manage/access/tablets/") ||
+    isPosDevicePath;
+  if (isTabletPath) return "Tablets";
   for (const section of NAV_SECTIONS) {
-    if (section.href && pathname === section.href) return section.label;
-    if (pathname.startsWith(`/manage/${section.id}`)) {
-      const sub = section.children.find((entry) => pathname === entry.href);
+    if (section.href && (pathname === section.href || pathname.startsWith(`${section.href}/`))) return section.label;
+    if (pathname === `/manage/${section.id}` || pathname.startsWith(`/manage/${section.id}/`)) {
+      const sub = section.children.find((entry) => pathname === entry.href || pathname.startsWith(`${entry.href}/`));
       return sub ? sub.label : section.label;
     }
-    if (section.children.some((entry) => pathname === entry.href)) {
-      return section.children.find((entry) => pathname === entry.href)?.label ?? section.label;
-    }
+    const sub = section.children.find((entry) => pathname === entry.href || pathname.startsWith(`${entry.href}/`));
+    if (sub) return sub.label;
   }
   return "Get started";
 }

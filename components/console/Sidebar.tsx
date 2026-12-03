@@ -56,6 +56,25 @@ function groupForPath(pathname: string): string | null {
   return null;
 }
 
+/** True when `pathname` equals `href` or is a nested route under it. */
+function pathMatches(pathname: string, href: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/** `/manage/access/pos*` device pages belong to the Tablets nav entry — but
+ * `/manage/access/positions` must never match the `/pos` prefix. */
+function isPosDevicePath(pathname: string): boolean {
+  return pathname === "/manage/access/pos" || pathname.startsWith("/manage/access/pos/");
+}
+
+function isTabletsPath(pathname: string): boolean {
+  return (
+    pathname === "/manage/access/tablets" ||
+    pathname.startsWith("/manage/access/tablets/") ||
+    isPosDevicePath(pathname)
+  );
+}
+
 function SidebarBody({
   collapsed,
   onNavigate,
@@ -70,7 +89,7 @@ function SidebarBody({
   const { state, actions } = usePosStore();
   const session = useSession();
   const remaining = remainingSteps(state.onboarding);
-  const isTabletsRoute = pathname.startsWith("/manage/access/tablets") || pathname.startsWith("/manage/access/pos");
+  const isTabletsRoute = isTabletsPath(pathname);
   const dark = state.theme === "dark";
   const visibleSections = filterNavSectionsByAccess(NAV_SECTIONS, session.role, session.permissions, session.consoleAccess);
   const storeName = session.tenantName || state.settings.companyName || "TanAwa";
@@ -154,8 +173,8 @@ function SidebarBody({
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-1.5 py-2">
         {visibleSections.map((section) => {
           const isSectionActive = section.href
-            ? pathname === section.href
-            : section.children.some((entry) => pathname === entry.href) || (section.id === "access" && isTabletsRoute);
+            ? pathMatches(pathname, section.href)
+            : section.children.some((entry) => pathMatches(pathname, entry.href)) || (section.id === "access" && isTabletsRoute);
           const isExpanded = openGroup === section.label && !collapsed;
           const Icon = section.icon;
 
@@ -226,7 +245,7 @@ function SidebarBody({
               {isExpanded && section.children.length > 0 && (
                 <div className="mb-1.5 mt-0.5 space-y-0.5">
                   {section.children.map((entry) => {
-                    const active = pathname === entry.href || (section.id === "access" && entry.id === "tablets" && isTabletsRoute);
+                    const active = pathMatches(pathname, entry.href) || (section.id === "access" && entry.id === "tablets" && isTabletsRoute);
                     return (
                       <Link
                         key={entry.id}

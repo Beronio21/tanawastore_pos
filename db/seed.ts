@@ -10,6 +10,7 @@
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "./index";
 import { INITIAL_CONSOLE_STATE } from "@/lib/console-data";
+import { ensureDefaultPositions } from "@/lib/default-positions";
 
 const DEMO_TENANT_ID = "tenant_demo_tanawa";
 const DEMO_LOCATION_ID = "loc_demo_malaybalay";
@@ -221,6 +222,9 @@ async function main() {
     delivery: {},
     loyalty: {},
   }).onConflictDoNothing();
+
+  // Repair any demo-tenant position rows that predate the permission matrix.
+  await ensureDefaultPositions(db, DEMO_TENANT_ID);
 
   const [tenant] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, DEMO_TENANT_ID)).limit(1);
   console.log(`Seeded demo tenant ${tenant?.id ?? DEMO_TENANT_ID} (${tenant?.plan ?? "pro"}) — Register 1, PIN 0000.`);
