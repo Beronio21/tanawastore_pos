@@ -120,16 +120,27 @@ export type CheckoutInput = {
   cancelUrl?: string;
 };
 
-/** Philippine e-wallets offered on the hosted PayMongo checkout page. */
+/**
+ * Philippine e-wallets offered on the hosted PayMongo checkout page.
+ * Ordered richest-first; each rung drops the methods most likely to be
+ * disabled on test/sandbox merchant accounts (qrph, grab_pay) before
+ * falling back to plain card payments.
+ */
 const CHECKOUT_METHOD_LADDER: string[][] = [
   ["card", "gcash", "paymaya", "grab_pay", "qrph"],
   ["card", "gcash", "paymaya", "grab_pay"],
   ["card", "gcash", "paymaya"],
+  ["card", "gcash"],
+  ["card"],
 ];
+
+/** Statuses that can indicate an unsupported payment_method_types combo. */
+const RETRYABLE_CHECKOUT_STATUSES = new Set([400, 404, 422]);
 
 /** Create a PayMongo Checkout Session. Throws on non-2xx responses. */
 export async function createPaymongoCheckout(input: CheckoutInput): Promise<PaymongoIntent> {
   const secret = requirePaymongoSecretKey();
+  const url = `${PAYMONGO_API}/checkout_sessions`;
 
   const body = (paymentMethodTypes: string[]) =>
     JSON.stringify({
@@ -157,22 +168,28 @@ export async function createPaymongoCheckout(input: CheckoutInput): Promise<Paym
     });
 
   // Some methods (e.g. qrph) may not be enabled on the merchant account; on a
-  // 400 walk down the ladder so checkout creation never hard-fails.
+  // retryable failure walk down the ladder so checkout creation never
+  // hard-fails on an unsupported payment method type.
   let response: Response | null = null;
   let lastError = "";
   for (const methods of CHECKOUT_METHOD_LADDER) {
-    response = await fetch(`${PAYMONGO_API}/checkout_sessions`, {
+    response = await fetch(url, {
       method: "POST",
       headers: paymongoHeaders(secret),
       body: body(methods),
     });
     if (response.ok) break;
     lastError = await response.text();
-    if (response.status !== 400) break;
+    console.error(
+      `PayMongo checkout failed: POST ${url} status=${response.status} methods=[${methods.join(",")}] body=${lastError.slice(0, 500)}`,
+    );
+    if (!RETRYABLE_CHECKOUT_STATUSES.has(response.status)) break;
   }
 
   if (!response?.ok) {
-    throw new Error(`PayMongo checkout failed (${response?.status ?? "network"}): ${(lastError || "").slice(0, 300)}`);
+    throw new Error(
+      `PayMongo checkout failed (POST ${url} ${response?.status ?? "network"}): ${(lastError || "").slice(0, 300)}`,
+    );
   }
 
   const json = (await response.json()) as {
