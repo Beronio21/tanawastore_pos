@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
-import { getDb, schema } from "@/db";
+import { getDb, hasDatabase, schema } from "@/db";
 import type { TenantPlan } from "@/db/schema";
 import {
   assertSameTenant,
@@ -56,38 +56,48 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Only the store owner can change the subscription" }, { status: 403 });
   }
 
+  // POS-only employees (Storekeeper, Waiter, …) have no writable slice here;
+  // acknowledge the heartbeat without touching tenant settings.
+  const touchesSettings = slices.some((slice) => body[slice]);
+  const touchesPlan = Boolean(body.plan) || body.onboardingCompleted !== undefined;
+  if (!touchesSettings && !touchesPlan) {
+    return NextResponse.json({ ok: true, mode: hasDatabase() ? "postgres" : "local", tenantId: tenant.tenantId });
+  }
+
   const db = getDb();
   if (!db) {
     return NextResponse.json({ ok: true, mode: "local", tenantId: tenant.tenantId });
   }
 
-  const general = body.general ?? {};
-  const delivery = body.delivery ?? {};
-  const security = body.security ?? {};
-  const receipt = body.receipt ?? {};
-  const loyalty = body.loyalty ?? {};
+  if (touchesSettings) {
+    const general = body.general ?? {};
+    const delivery = body.delivery ?? {};
+    const security = body.security ?? {};
+    const receipt = body.receipt ?? {};
+    const loyalty = body.loyalty ?? {};
 
-  await db.insert(schema.tenantSettings).values({
-    tenantId: tenant.tenantId,
-    general,
-    delivery,
-    security,
-    receipt,
-    loyalty,
-    updatedAt: new Date(),
-  }).onConflictDoUpdate({
-    target: schema.tenantSettings.tenantId,
-    set: {
-      ...(body.general ? { general } : {}),
-      ...(body.delivery ? { delivery } : {}),
-      ...(body.security ? { security } : {}),
-      ...(body.receipt ? { receipt } : {}),
-      ...(body.loyalty ? { loyalty } : {}),
+    await db.insert(schema.tenantSettings).values({
+      tenantId: tenant.tenantId,
+      general,
+      delivery,
+      security,
+      receipt,
+      loyalty,
       updatedAt: new Date(),
-    },
-  });
+    }).onConflictDoUpdate({
+      target: schema.tenantSettings.tenantId,
+      set: {
+        ...(body.general ? { general } : {}),
+        ...(body.delivery ? { delivery } : {}),
+        ...(body.security ? { security } : {}),
+        ...(body.receipt ? { receipt } : {}),
+        ...(body.loyalty ? { loyalty } : {}),
+        updatedAt: new Date(),
+      },
+    });
+  }
 
-  if (body.plan || body.onboardingCompleted !== undefined) {
+  if (touchesPlan) {
     await db.update(schema.tenants)
       .set({
         ...(body.plan ? { plan: body.plan } : {}),

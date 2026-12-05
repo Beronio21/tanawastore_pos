@@ -1953,7 +1953,7 @@ function StockView() {
                 <tr key={item.id} className={ROW}>
                   <td className={TD}>
                     <button type="button" aria-label={`${expanded[item.id] ? "Collapse" : "Expand"} ${item.title}`} onClick={() => setExpanded((current) => ({ ...current, [item.id]: !current[item.id] }))} className="mr-2 inline-flex h-5 w-5 items-center justify-center rounded text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5">
-                      {expanded[item.id] ? "⌄" : "›"}
+                      <ChevronRight className={`h-3.5 w-3.5 transition-transform ${expanded[item.id] ? "rotate-90" : ""}`} />
                     </button>
                     <span className="font-medium">{item.title}</span>
                   </td>
@@ -2207,8 +2207,8 @@ function ButcheriesView() {
                 <Fragment key={record.id}>
                   <tr className={ROW}>
                     <td className={`${TD} whitespace-nowrap`}>
-                      <button type="button" aria-label={`${expanded[record.id] ? "Collapse" : "Expand"} butchery`} onClick={() => setExpanded((current) => ({ ...current, [record.id]: !current[record.id] }))} className="mr-2 text-slate-400">
-                        {expanded[record.id] ? "⌄" : "›"}
+                      <button type="button" aria-label={`${expanded[record.id] ? "Collapse" : "Expand"} butchery`} onClick={() => setExpanded((current) => ({ ...current, [record.id]: !current[record.id] }))} className="mr-2 inline-flex text-slate-400">
+                        <ChevronRight className={`h-3.5 w-3.5 transition-transform ${expanded[record.id] ? "rotate-90" : ""}`} />
                       </button>
                       {record.date}
                     </td>
@@ -2579,7 +2579,7 @@ function IngredientsMovementsView() {
                             <tbody>
                               <tr className="border-b border-slate-200 dark:border-[#33373E]">
                                 <td colSpan={3}>
-                                  <button type="button" onClick={() => setSuppliesExpanded((current) => ({ ...current, [item.id]: !current[item.id] }))} className="px-3 py-2 font-bold text-slate-700 dark:text-slate-200">{suppliesExpanded[item.id] === false ? "> Supplies" : "v Supplies"}</button>
+                                  <button type="button" onClick={() => setSuppliesExpanded((current) => ({ ...current, [item.id]: !current[item.id] }))} className="inline-flex items-center gap-1 px-3 py-2 font-bold text-slate-700 dark:text-slate-200"><ChevronRight className={`h-3.5 w-3.5 text-slate-400 transition-transform ${suppliesExpanded[item.id] !== false ? "rotate-90" : ""}`} />Supplies</button>
                                 </td>
                               </tr>
                               {suppliesExpanded[item.id] !== false && [
@@ -2595,7 +2595,7 @@ function IngredientsMovementsView() {
                               ))}
                               <tr className="border-b border-slate-200 dark:border-[#33373E]">
                                 <td colSpan={3}>
-                                  <button type="button" onClick={() => setExpenseExpanded((current) => ({ ...current, [item.id]: !current[item.id] }))} className="px-3 py-2 font-bold text-slate-700 dark:text-slate-200">{expenseExpanded[item.id] === false ? "> Expense" : "v Expense"}</button>
+                                  <button type="button" onClick={() => setExpenseExpanded((current) => ({ ...current, [item.id]: !current[item.id] }))} className="inline-flex items-center gap-1 px-3 py-2 font-bold text-slate-700 dark:text-slate-200"><ChevronRight className={`h-3.5 w-3.5 text-slate-400 transition-transform ${expenseExpanded[item.id] !== false ? "rotate-90" : ""}`} />Expense</button>
                                 </td>
                               </tr>
                               {expenseExpanded[item.id] !== false && [

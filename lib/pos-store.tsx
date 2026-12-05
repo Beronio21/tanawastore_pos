@@ -71,6 +71,8 @@ import {
   weightedAverageCost,
 } from "./business-math";
 import { formatTime, formatTimestamp } from "./format";
+import { permissionsForPosition, type PermissionSet } from "./rbac";
+import { fullPermissions, LEAST_PRIVILEGE_PERMISSIONS } from "./auth-roles";
 
 const LEGACY_STORAGE_KEY = "tanawastore_pos_v1";
 const THEME_KEY = "tanawa-theme";
@@ -510,28 +512,46 @@ export function PosStoreProvider({
   }, [tenantId]);
 
   // Debounced console mutations → PostgreSQL (Settings, plan, onboarding).
+  // Employees only send the slices their Position grants; POS-only roles
+  // (Storekeeper, Waiter, …) skip the call entirely instead of earning a 403.
   useEffect(() => {
     if (!hydrated || !remoteRef.current) return;
     const timer = window.setTimeout(() => {
+      const currentEmployee = state.employees.find((entry) => entry.id === state.currentStaffId);
+      const permissions: PermissionSet = !currentEmployee || currentEmployee.role === "tenant_owner"
+        ? fullPermissions()
+        : (() => {
+            const position = state.positions.find((entry) => entry.title === currentEmployee.position);
+            return position ? permissionsForPosition(position) : { ...LEAST_PRIVILEGE_PERMISSIONS };
+          })();
+      const canManageSubscription = !currentEmployee || currentEmployee.role !== "employee";
+      const payload: Record<string, unknown> = {};
+      if (permissions.canEditSettings) {
+        payload.general = {
+          companyName: state.settings.companyName,
+          currencySymbol: state.settings.currencySymbol,
+          timezone: state.settings.timezone,
+          logoUrl: state.settings.logoUrl ?? state.settings.logo,
+          tin: state.settings.tin ?? "",
+        };
+        payload.receipt = state.receiptSettings;
+        payload.delivery = state.deliverySettings;
+        payload.security = state.securitySettings;
+        payload.loyalty = state.loyaltySettings;
+      }
+      if (canManageSubscription) {
+        payload.plan = state.plan;
+        payload.onboardingCompleted = state.onboardingCompleted;
+      }
+      if (Object.keys(payload).length === 0) {
+        setState((prev) => ({ ...prev, syncStatus: navigator.onLine ? "saved" : "offline" }));
+        return;
+      }
       setState((prev) => ({ ...prev, syncStatus: navigator.onLine ? "saving" : "offline" }));
       void fetch("/api/v1/state/sync", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          general: {
-            companyName: state.settings.companyName,
-            currencySymbol: state.settings.currencySymbol,
-            timezone: state.settings.timezone,
-            logoUrl: state.settings.logoUrl ?? state.settings.logo,
-            tin: state.settings.tin ?? "",
-          },
-          receipt: state.receiptSettings,
-          delivery: state.deliverySettings,
-          security: state.securitySettings,
-          loyalty: state.loyaltySettings,
-          plan: state.plan,
-          onboardingCompleted: state.onboardingCompleted,
-        }),
+        body: JSON.stringify(payload),
       })
         .then((response) => {
           const status = response.ok && navigator.onLine ? "saved" : "offline";
@@ -556,6 +576,9 @@ export function PosStoreProvider({
     state.loyaltySettings,
     state.plan,
     state.onboardingCompleted,
+    state.currentStaffId,
+    state.employees,
+    state.positions,
   ]);
 
   // Network changes flip the header pill between Saved and Offline.

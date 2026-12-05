@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { usePosStore } from "@/lib/pos-store";
 import { calculatePayroll } from "@/lib/business-math";
@@ -195,7 +196,7 @@ export function FinancesView({ slug }: { slug: string }) {
             <tbody>
               <tr className={`${rowLabel} cursor-pointer`} onClick={() => actions.toggleCashFlowRow("begin")}>
                 <td className="flex items-center gap-1.5 px-3 py-2.5">
-                  <span className="text-[10px] opacity-70">{state.cashFlowExpanded.begin ? "⌄" : "›"}</span>
+                  <ChevronRight className={`h-3.5 w-3.5 text-slate-400 transition-transform ${state.cashFlowExpanded.begin ? "rotate-90" : ""}`} />
                   <span>Beginning Cash Balance</span>
                 </td>
                 {[0, 1, 2, 3].map((index) => (
@@ -216,7 +217,7 @@ export function FinancesView({ slug }: { slug: string }) {
 
               <tr className={`${rowLabel} cursor-pointer`} onClick={() => actions.toggleCashFlowRow("end")}>
                 <td className="flex items-center gap-1.5 px-3 py-2.5">
-                  <span className="text-[10px] opacity-70">{state.cashFlowExpanded.end ? "⌄" : "›"}</span>
+                  <ChevronRight className={`h-3.5 w-3.5 text-slate-400 transition-transform ${state.cashFlowExpanded.end ? "rotate-90" : ""}`} />
                   <span>Ending Cash Balance</span>
                 </td>
                 <td className="px-3 py-2.5 text-right font-mono">0.00</td>
@@ -775,7 +776,7 @@ function CategoryRows({
               onClick={() => actions.toggleFinanceCategoryExpand(category.id)}
               className="inline-flex cursor-pointer items-center gap-1.5"
             >
-              <span className="text-[10px] opacity-60">{category.expanded ? "⌄" : "›"}</span>
+              <ChevronRight className={`h-3.5 w-3.5 text-slate-400 transition-transform ${category.expanded ? "rotate-90" : ""}`} />
               <span>{category.name}</span>
             </button>
           ) : (
