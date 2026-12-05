@@ -1325,11 +1325,14 @@ function EmployeesView({ addNew = false }: { addNew?: boolean }) {
               <tr key={employee.id} className={ROW}>
                 <td className={`${TD} font-medium`}>{employee.name}</td>
                 <td className={TD}>{employee.phone || "—"}</td>
-                <td className={`${TD} max-w-56`}>{employee.login && employee.login !== "POS PIN only" ? (
-                  <span title={employee.login} className="block max-w-56 truncate">{employee.login}</span>
-                ) : (
-                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 dark:bg-[#33373E] dark:text-slate-300">POS PIN only</span>
-                )}</td>
+                <td className={`${TD} max-w-56`}>{(() => {
+                  const loginDisplay = employee.email || (employee.login !== "POS PIN only" ? employee.login : "");
+                  return loginDisplay ? (
+                    <span title={loginDisplay} className="block max-w-56 truncate">{loginDisplay}</span>
+                  ) : (
+                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 dark:bg-[#33373E] dark:text-slate-300">POS PIN only</span>
+                  );
+                })()}</td>
                 <td className={`${TD} font-mono`}>{employee.pin}</td>
                 <td className={TD}>{employee.role === "tenant_owner" ? "Owner" : "Employee"}</td>
                 <td className={TD}><span className="mr-2 inline-block h-2 w-2 rounded-full align-middle" style={{ backgroundColor: employee.dotColor.startsWith("#") ? employee.dotColor : "#1A73E8" }} />{employee.position}</td>
