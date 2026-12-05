@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronUp, Columns3, Download, Inbox, MoreVertical, Pencil, Plus, Printer, RefreshCw, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Columns3, Download, Inbox, MoreVertical, Pencil, Plus, Printer, RefreshCw, Sparkles, Trash2, Upload, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { usePosStore } from "@/lib/pos-store";
@@ -2560,7 +2560,7 @@ function IngredientsMovementsView() {
               return (
                 <Fragment key={item.id}>
                   <tr className={`${ROW} cursor-pointer`} onClick={() => setExpanded((current) => ({ ...current, [item.id]: !current[item.id] }))}>
-                    <td className={TD}><button type="button" aria-label={`${isOpen ? "Collapse" : "Expand"} ${item.title}`} className="mr-2 text-slate-400">{isOpen ? "v" : ">"}</button><span className="font-medium">{item.title}</span></td>
+                    <td className={TD}><button type="button" aria-label={`${isOpen ? "Collapse" : "Expand"} ${item.title}`} className="mr-2 inline-flex text-slate-400"><ChevronRight className={`h-3.5 w-3.5 transition-transform ${isOpen ? "rotate-90" : ""}`} /></button><span className="font-medium">{item.title}</span></td>
                     <td className={TD}>{item.type}</td>
                     <td className={`${TD} text-right font-mono`}>{qtyText(0, item.unit)}</td>
                     <td className={`${TD} text-right font-mono`}>{prefix(0)}</td>
@@ -2895,7 +2895,7 @@ function StorageLocationsView() {
             {locations.map((location, index) => (
               <Fragment key={location.id}>
                 <tr className={`${ROW} cursor-pointer`} onClick={() => setExpanded((current) => ({ ...current, [location.id]: !current[location.id] }))}>
-                  <td className={TD}><button type="button" aria-label={`${expanded[location.id] ? "Collapse" : "Expand"} ${location.title}`} className="text-slate-400">{expanded[location.id] ? "v" : ">"}</button></td>
+                  <td className={TD}><button type="button" aria-label={`${expanded[location.id] ? "Collapse" : "Expand"} ${location.title}`} className="inline-flex text-slate-400"><ChevronRight className={`h-3.5 w-3.5 transition-transform ${expanded[location.id] ? "rotate-90" : ""}`} /></button></td>
                   <td className={`${TD} font-mono`}>{index + 1}</td>
                   <td className={`${TD} font-medium`}>{location.title}</td>
                   <td className={TD}>{location.address || "—"}</td>

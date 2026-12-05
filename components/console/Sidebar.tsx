@@ -28,6 +28,21 @@ function rolePillClass(role: string): string {
   return "bg-[#1A73E8]/10 text-[#1A73E8] dark:text-[#7EB3F5]";
 }
 
+/**
+ * Whether the signed-in staff member may open the POS terminal. Owners and
+ * platform admins always can; employees need a Position with `posAccess`.
+ */
+function canOpenPosTerminal(
+  session: { role: string; positionTitle: string | null },
+  state: { employees: { id: string; position: string }[]; positions: { title: string; posAccess: boolean }[]; currentStaffId: string },
+): boolean {
+  if (session.role !== "employee") return true;
+  const employee = state.employees.find((entry) => entry.id === state.currentStaffId);
+  const title = employee?.position ?? session.positionTitle;
+  const position = state.positions.find((entry) => entry.title === title);
+  return position?.posAccess === true;
+}
+
 function remainingSteps(onboarding: { createdItem: boolean; madeSale: boolean; viewedReports: boolean }) {
   return 3 - Number(onboarding.createdItem) - Number(onboarding.madeSale) - Number(onboarding.viewedReports);
 }
@@ -94,6 +109,7 @@ function SidebarBody({
   const visibleSections = filterNavSectionsByAccess(NAV_SECTIONS, session.role, session.permissions, session.consoleAccess);
   const storeName = session.tenantName || state.settings.companyName || "TanAwa";
   const badge = roleBadgeLabel(session);
+  const canOpenPos = canOpenPosTerminal(session, state);
   const [openGroup, setOpenGroup] = useState<string | null>(() => groupForPath(pathname));
   const [syncedPathname, setSyncedPathname] = useState(pathname);
 
@@ -135,7 +151,7 @@ function SidebarBody({
           </Link>
         )}
 
-        {!collapsed && (
+        {!collapsed && canOpenPos && (
           <Link
             href="/pos"
             title="Open POS Terminal"
@@ -276,24 +292,26 @@ function SidebarBody({
           );
         })}
 
-        <div className="mt-1 border-t border-[#E5E8EC] pt-1 dark:border-[#33373E]">
-          <Link
-            href="/pos"
-            onClick={onNavigate}
-            title="Open POS"
-            className={`flex w-full items-center justify-between rounded-md px-2.5 py-2 text-[13px] transition-colors ${
-              dark
-                ? "text-[#A0A6B1] hover:bg-white/5 hover:text-white"
-                : "text-[#4B5563] hover:bg-slate-200/60 hover:text-slate-900"
-            } ${collapsed ? "justify-center" : ""}`}
-          >
-            <span className="flex items-center gap-2.5">
-              <Monitor className="h-4 w-4 shrink-0 opacity-80" />
-              {!collapsed && <span>Open POS</span>}
-            </span>
-            {!collapsed && <ExternalLink className="h-3.5 w-3.5 opacity-60" />}
-          </Link>
-        </div>
+        {canOpenPos && (
+          <div className="mt-1 border-t border-[#E5E8EC] pt-1 dark:border-[#33373E]">
+            <Link
+              href="/pos"
+              onClick={onNavigate}
+              title="Open POS"
+              className={`flex w-full items-center justify-between rounded-md px-2.5 py-2 text-[13px] transition-colors ${
+                dark
+                  ? "text-[#A0A6B1] hover:bg-white/5 hover:text-white"
+                  : "text-[#4B5563] hover:bg-slate-200/60 hover:text-slate-900"
+              } ${collapsed ? "justify-center" : ""}`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Monitor className="h-4 w-4 shrink-0 opacity-80" />
+                {!collapsed && <span>Open POS</span>}
+              </span>
+              {!collapsed && <ExternalLink className="h-3.5 w-3.5 opacity-60" />}
+            </Link>
+          </div>
+        )}
       </nav>
     </div>
   );
@@ -312,6 +330,7 @@ export function Sidebar({
   const dark = state.theme === "dark";
   const session = useSession();
   const employee = state.employees.find((entry) => entry.id === state.currentStaffId) ?? state.employees[0];
+  const canOpenPos = canOpenPosTerminal(session, state);
 
   const footer = (
     <div className="relative shrink-0 border-t border-[#E5E8EC] p-2 dark:border-[#33373E]">
@@ -343,14 +362,16 @@ export function Sidebar({
             </span>
             <span className="text-[10px] font-bold uppercase opacity-75">{dark ? "Light" : "Dark"}</span>
           </button>
-          <Link
-            href="/pos"
-            onClick={() => setProfileOpen(false)}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-sky-500/10"
-          >
-            <ExternalLink className="h-3.5 w-3.5 text-[#1DB954]" />
-            <span>Open POS Terminal</span>
-          </Link>
+          {canOpenPos && (
+            <Link
+              href="/pos"
+              onClick={() => setProfileOpen(false)}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-sky-500/10"
+            >
+              <ExternalLink className="h-3.5 w-3.5 text-[#1DB954]" />
+              <span>Open POS Terminal</span>
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => {
